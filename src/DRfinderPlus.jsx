@@ -4073,6 +4073,15 @@ function triggerSet(enabled){
   return set;
 }
 const TRIGGER_SET = triggerSet(null);
+// the default: every row (length + DRM) that holds one of these (the user's table of
+// triggers seen in practice, S to C)
+const DEF_TRIGGERS = ['R', 'R U2 R', 'R U2 L', 'R U R', 'R U L', 'R U2 D L', 'R U2 F2 R', 'R L',
+  'R L U R L', "R U F2 D' L", "R U L' U' R", "R U R' U' R", 'R U2 F2 U2 R', "R F2 U' R", 'R U2 D2 L', "F D B2 D' F"];
+function trgDefault(){
+  const map = triggerGroups(null), rows = new Set();
+  for(const t of DEF_TRIGGERS) for(const i of (map.get(t) || [])) rows.add(TRIGGER_N[i] + ':' + TRIGGER_DRM[i]);
+  return TRIGGERS.map((_, i) => rows.has(TRIGGER_N[i] + ':' + TRIGGER_DRM[i]));
+}
 // an on/off list saved for the old 16-group table: each old group switches the trigger
 // that now holds it (several old groups can fall into one)
 function migrateTrg(old){
@@ -7812,7 +7821,7 @@ function run(scramble, opts){
 
 
   const G = typeof self!=='undefined' ? self : (typeof window!=='undefined' ? window : null);
-  if(G) G.__DRCORE={eoCount:(scr,o)=>eoCount(C.applySeq(C.initState(),C.parseScramble(scr)),o),facelets:t=>C.faceletsOf(C.parseScramble(t)),frOf,FRS,randomScramble,randomState,armPairs,armSwitchOK,sub7Of,SUB7,ARM_RULES,run,fmt,AX,GOALS,WA_GROUPS,verbalise,feFinish,xsRead,XS_FE_TRIGGERS,XS_FE_CLASS,XS_DEF,LIMITS,TRIGGER_LABEL,TRIGGER_DRM,TRIGGER_N,TRIGGER_ROWS,OLD_TRIGGERS,migrateTrg,EOFREE,eofreeTail,eomLabel,
+  if(G) G.__DRCORE={eoCount:(scr,o)=>eoCount(C.applySeq(C.initState(),C.parseScramble(scr)),o),facelets:t=>C.faceletsOf(C.parseScramble(t)),frOf,FRS,randomScramble,randomState,armPairs,armSwitchOK,sub7Of,SUB7,ARM_RULES,run,fmt,AX,GOALS,WA_GROUPS,verbalise,feFinish,xsRead,XS_FE_TRIGGERS,XS_FE_CLASS,XS_DEF,LIMITS,TRIGGER_LABEL,TRIGGER_DRM,TRIGGER_N,TRIGGER_ROWS,OLD_TRIGGERS,migrateTrg,trgDefault,EOFREE,eofreeTail,eomLabel,
     SUBSETS,SUB_EDGES,SUB_DEF,SUB_MAX,subLimit,subCeil,pseudoRoute,zcRead,drKinds,psKinds,prefixKey,spanKeep,fePool,feStill,FX_DEF,buildCDist,zcPool,zcFinish,ZX_DEF,rowFinish,
     // the finish tables the page itself reads the DR rows with (about a second to build)
     warmFinish:()=>{ try{ S.htrFinish(S.toDomino(C.initState(), 0)); }catch(e){} },
@@ -9571,9 +9580,8 @@ export default function DRFinderPlus(){
     return o; }, [armThrE]);
   // a custom-rule chip being dragged: its key, where it started, how far it has moved, the row under it
   const [armDrag,setArmDrag]=useState(null);
-  // default trigger set: the ones that were on by default before (R, R L, R U R, R U2 R,
-  // R U L, R U2 L, R U2 F2 R)
-  const TRG_DEF = () => TRG.map(t => TRG_DEF_SET.has(t));
+  // default trigger set: the rows (length + DRM) of the triggers in the engine's DEF_TRIGGERS
+  const TRG_DEF = () => A && A.trgDefault ? A.trgDefault() : TRG.map(t => TRG_DEF_SET.has(t));
   const [trg,setTrg]=useState(TRG_DEF);
   const [openTrg,setOpenTrg]=useState(false), [openNiss,setOpenNiss]=useState(null);
   const [copied,setCopied]=useState(false);
