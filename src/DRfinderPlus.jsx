@@ -8559,9 +8559,9 @@ const HELP = {
   rzpOwn: ["Write the RZP on a line of its own. Off: the RZP moves open the DR line."],
   rzpComma: ["When the RZP moves open the DR line, put a comma after them.", "U R, F2 L2 U' R // DR 2c3 4e"],
   sameEo: ["Use the EO settings of DR (Max moves, NISS EO, pairs). Off: this family has EO settings of its own."],
-  h1: ["Search for finishes after the DR like R L' U2 R L'.", "U D R2 U // HTR\nR' L // HTR-1s\nU2 R' L // finish"],
+  h1: ["Search for finishes after the DR like R L' U2 R' L.", "U D R2 U // HTR\nR' L // HTR-1s\nU2 R' L // finish"],
+  h2: ["Search for finishes after the DR like R L' U D' R U' D R' L.", "R' L U' D // DR-2s\nR // HTR-2s\nU D' R L' // finish"],
   ax: ["Search for finishes after the DR like F U2 R2 L2 D2 B.", "U R2 U // HTR\nF // DR (FB, 4a1,4e)\nU2 R2 L2 D2 B' // finish"],
-  h2: ["Search for finishes after the DR like R L' U D' L U' D R' L.", "R' L U' D // DR-2s\nR // HTR-2s\nU D' R L' // finish"],
 };
 // the same notes in Japanese (Settings > Display > (?) language); the examples stay as they are
 const HELP_JA = {
@@ -8620,9 +8620,9 @@ const HELP_JA = {
   rzpOwn: "RZP を1行で書きます。オフにすると RZP の手を DR の行の先頭に書きます。",
   rzpComma: "RZP の手を DR の行の先頭に書くとき、RZP の後ろにコンマを入れます。",
   sameEo: "DR と同じ EO の設定（Max moves・NISS EO・pairs）を使います。オフにすると、このファミリーだけの EO の設定になります。",
-  h1: "R L' U2 R L'のようなDR後の解答を探します。",
+  h1: "R L' U2 R' LのようなDR後の解答を探します。",
+  h2: "R L' U D' R U' D R' LのようなDR後の解答を探します。",
   ax: "F U2 R2 L2 D2 BのようなDR後の解答を探します。",
-  h2: "R L' U D' L U' D R' LのようなDR後の解答を探します。",
 };
 // (?) on or off, and its language: set from the settings on every render, like NAMES
 let HELP_CFG = { on: true, lang: 'en' };
@@ -8657,7 +8657,7 @@ function Help({ k, name, vars }){   // vars: words put in for {name} in the note
       </div>)}
   </>);
 }
-const BRK_OPTS = [['h1', 'HTR-1s'], ['ax', '4a1,4e'], ['h2', 'HTR-2s']];
+const BRK_OPTS = [['h1', 'HTR-1s'], ['h2', 'HTR-2s'], ['ax', '4a1,4e']];
 function BrkOpts({ t, setT, off }){   // off: dimmed, but the notes still open
   return BRK_OPTS.map(([k, name]) => (
     <div className="chk" key={k}>
