@@ -3802,13 +3802,199 @@ const AX = ['UD', 'RL', 'FB'];
 const axOf = m => C.FACE_AXIS[m[0]];
 const isQT = m => C.MOVE_AMT[m] !== 2;
 
-// Triggers carried over from DR finder plus: the last few moves that form the DR trigger.
+// Every DR trigger of at most 5 moves (DR on UD, EO on FB; moves U D R L F2 B2): a sequence
+// that starts and ends on an R/L quarter turn and is the shortest DR from the state it
+// solves.  One entry per trigger: the direction of its first or last move does not make
+// another trigger (R2 before or after), nor does a symmetry.  Each entry lists the
+// spellings that start with R (the first one names it); the 48 symmetries below give the
+// rest.  Ordered by length, then DRM.  See the project note "DR トリガー一覧(5手以下)".
 const TRIGGERS = [
-  ['R'], ['R L'], ['R U R'], ["R U' R"], ['R U2 R', 'L F2 L'], ['R U L'], ["R U' L"],
-  ['R U2 L', 'L F2 R'], ['R U2 F2 R', 'R D2 B2 L', 'L B2 U2 R', 'L F2 D2 L'], ['R U2 D L'],
-  ['R L U R L', "R L U' R L"], ["R U F2 D' L"], ["R U L' U' R"], ["R U' R' U' R"],
-  ["R F2 U' R"], ['F D B2 D\' F'],
+  ["R"],
+  ["R L", "R L'"],
+  ["R U R", "R D R", "R D R'", "R D' R", "R D' R'", "R U R'", "R U' R", "R U' R'"],
+  ["R U2 R", "R B2 R", "R B2 R'", "R D2 R", "R D2 R'", "R F2 R", "R F2 R'", "R U2 R'"],
+  ["R U2 L", "R B2 L", "R B2 L'", "R D2 L", "R D2 L'", "R F2 L", "R F2 L'", "R U2 L'"],
+  ["R U L", "R D L", "R D L'", "R D' L", "R D' L'", "R U L'", "R U' L", "R U' L'"],
+  ["R U2 D2 L", "R F2 B2 L", "R F2 B2 L'", "R U2 D2 L'"],
+  ["R U D2 L", "R U D2 L'", "R U' D2 L", "R U' D2 L'", "R U2 D L", "R U2 D L'", "R U2 D' L", "R U2 D' L'"],
+  ["R U2 F2 R", "R B2 D2 L", "R B2 D2 L'", "R B2 D2 R", "R B2 D2 R'", "R B2 U2 L", "R B2 U2 L'", "R B2 U2 R", "R B2 U2 R'", "R D2 B2 L", "R D2 B2 L'", "R D2 B2 R", "R D2 B2 R'", "R D2 F2 L", "R D2 F2 L'", "R D2 F2 R", "R D2 F2 R'", "R F2 D2 L", "R F2 D2 L'", "R F2 D2 R", "R F2 D2 R'", "R F2 U2 L", "R F2 U2 L'", "R F2 U2 R", "R F2 U2 R'", "R U2 B2 L", "R U2 B2 L'", "R U2 B2 R", "R U2 B2 R'", "R U2 F2 L", "R U2 F2 L'", "R U2 F2 R'"],
+  ["R B2 U R", "R B2 D' R", "R B2 D' R'", "R B2 U R'", "R F2 D R", "R F2 D R'", "R F2 U' R", "R F2 U' R'"],
+  ["R F2 U R", "R B2 D R", "R B2 D R'", "R B2 U' R", "R B2 U' R'", "R F2 D' R", "R F2 D' R'", "R F2 U R'"],
+  ["R U B2 R", "R D F2 R", "R D F2 R'", "R D' B2 R", "R D' B2 R'", "R U B2 R'", "R U' F2 R", "R U' F2 R'"],
+  ["R U F2 R", "R D B2 R", "R D B2 R'", "R D' F2 R", "R D' F2 R'", "R U F2 R'", "R U' B2 R", "R U' B2 R'"],
+  ["R B2 U L", "R B2 D' L", "R B2 D' L'", "R B2 U L'", "R F2 D L", "R F2 D L'", "R F2 U' L", "R F2 U' L'"],
+  ["R F2 U L", "R B2 D L", "R B2 D L'", "R B2 U' L", "R B2 U' L'", "R F2 D' L", "R F2 D' L'", "R F2 U L'"],
+  ["R U B2 L", "R D F2 L", "R D F2 L'", "R D' B2 L", "R D' B2 L'", "R U B2 L'", "R U' F2 L", "R U' F2 L'"],
+  ["R U F2 L", "R D B2 L", "R D B2 L'", "R D' F2 L", "R D' F2 L'", "R U F2 L'", "R U' B2 L", "R U' B2 L'"],
+  ["R U D R", "R U D R'", "R U' D' R", "R U' D' R'"],
+  ["R U D' R", "R U D' R'", "R U' D R", "R U' D R'"],
+  ["R L U R", "R L D L", "R L D L'", "R L D R", "R L D R'", "R L D' L", "R L D' L'", "R L D' R", "R L D' R'", "R L U L", "R L U L'", "R L U R'", "R L U' L", "R L U' L'", "R L U' R", "R L U' R'", "R L' D L", "R L' D L'", "R L' D R", "R L' D R'", "R L' D' L", "R L' D' L'", "R L' D' R", "R L' D' R'", "R L' U L", "R L' U L'", "R L' U R", "R L' U R'", "R L' U' L", "R L' U' L'", "R L' U' R", "R L' U' R'"],
+  ["R U R L", "R D R L", "R D R L'", "R D R' L", "R D R' L'", "R D' R L", "R D' R L'", "R D' R' L", "R D' R' L'", "R U R L'", "R U R' L", "R U R' L'", "R U' R L", "R U' R L'", "R U' R' L", "R U' R' L'"],
+  ["R U D L", "R U D L'", "R U' D' L", "R U' D' L'"],
+  ["R U D' L", "R U D' L'", "R U' D L", "R U' D L'"],
+  ["R U D2 R", "R U D2 R'", "R U' D2 R", "R U' D2 R'", "R U2 D R", "R U2 D R'", "R U2 D' R", "R U2 D' R'"],
+  ["R U2 D2 R", "R F2 B2 R", "R F2 B2 R'", "R U2 D2 R'"],
+  ["R B2 U2 B2 R", "R B2 D2 B2 R", "R B2 D2 B2 R'", "R B2 D2 F2 L", "R B2 D2 F2 L'", "R B2 U2 B2 R'", "R B2 U2 F2 L", "R B2 U2 F2 L'", "R D2 B2 D2 R", "R D2 B2 D2 R'", "R D2 B2 U2 L", "R D2 B2 U2 L'", "R D2 F2 D2 R", "R D2 F2 D2 R'", "R D2 F2 U2 L", "R D2 F2 U2 L'", "R F2 D2 B2 L", "R F2 D2 B2 L'", "R F2 D2 F2 R", "R F2 D2 F2 R'", "R F2 U2 B2 L", "R F2 U2 B2 L'", "R F2 U2 F2 R", "R F2 U2 F2 R'", "R U2 B2 D2 L", "R U2 B2 D2 L'", "R U2 B2 U2 R", "R U2 B2 U2 R'", "R U2 F2 D2 L", "R U2 F2 D2 L'", "R U2 F2 U2 R", "R U2 F2 U2 R'"],
+  ["R U L2 U' R", "R D L2 D' R", "R D L2 D' R'", "R D' L2 D R", "R D' L2 D R'", "R U L2 U' R'", "R U' L2 U R", "R U' L2 U R'"],
+  ["R D R2 U' R", "R D R2 U' R'", "R D' R2 U R", "R D' R2 U R'", "R U R2 D' R", "R U R2 D' R'", "R U' R2 D R", "R U' R2 D R'"],
+  ["R U B2 U' R", "R D F2 D' R", "R D F2 D' R'", "R D' B2 D R", "R D' B2 D R'", "R U B2 U' R'", "R U' F2 U R", "R U' F2 U R'"],
+  ["R U2 R U2 R", "R B2 L B2 R", "R B2 L B2 R'", "R B2 L U2 L", "R B2 L U2 L'", "R B2 L' B2 R", "R B2 L' B2 R'", "R B2 L' D2 L", "R B2 L' D2 L'", "R B2 R B2 R", "R B2 R B2 R'", "R B2 R D2 L", "R B2 R D2 L'", "R B2 R' B2 R", "R B2 R' B2 R'", "R B2 R' U2 L", "R B2 R' U2 L'", "R D2 L B2 L", "R D2 L B2 L'", "R D2 L D2 R", "R D2 L D2 R'", "R D2 L' D2 R", "R D2 L' D2 R'", "R D2 L' F2 L", "R D2 L' F2 L'", "R D2 R D2 R", "R D2 R D2 R'", "R D2 R F2 L", "R D2 R F2 L'", "R D2 R' B2 L", "R D2 R' B2 L'", "R D2 R' D2 R", "R D2 R' D2 R'", "R F2 L D2 L", "R F2 L D2 L'", "R F2 L F2 R", "R F2 L F2 R'", "R F2 L' F2 R", "R F2 L' F2 R'", "R F2 L' U2 L", "R F2 L' U2 L'", "R F2 R F2 R", "R F2 R F2 R'", "R F2 R U2 L", "R F2 R U2 L'", "R F2 R' D2 L", "R F2 R' D2 L'", "R F2 R' F2 R", "R F2 R' F2 R'", "R U2 L F2 L", "R U2 L F2 L'", "R U2 L U2 R", "R U2 L U2 R'", "R U2 L' B2 L", "R U2 L' B2 L'", "R U2 L' U2 R", "R U2 L' U2 R'", "R U2 R B2 L", "R U2 R B2 L'", "R U2 R U2 R'", "R U2 R' F2 L", "R U2 R' F2 L'", "R U2 R' U2 R", "R U2 R' U2 R'"],
+  ["R D B2 U' L", "R D B2 U' L'", "R D' F2 U L", "R D' F2 U L'", "R U F2 D' L", "R U F2 D' L'", "R U' B2 D L", "R U' B2 D L'"],
+  ["R D2 L U2 L", "R B2 L D2 R", "R B2 L D2 R'", "R B2 L' U2 R", "R B2 L' U2 R'", "R B2 R F2 L", "R B2 R F2 L'", "R B2 R' F2 L", "R B2 R' F2 L'", "R D2 L U2 L'", "R D2 L' U2 L", "R D2 L' U2 L'", "R D2 R B2 R", "R D2 R B2 R'", "R D2 R' F2 R", "R D2 R' F2 R'", "R F2 L U2 R", "R F2 L U2 R'", "R F2 L' D2 R", "R F2 L' D2 R'", "R F2 R B2 L", "R F2 R B2 L'", "R F2 R' B2 L", "R F2 R' B2 L'", "R U2 L D2 L", "R U2 L D2 L'", "R U2 L' D2 L", "R U2 L' D2 L'", "R U2 R F2 R", "R U2 R F2 R'", "R U2 R' B2 R", "R U2 R' B2 R'"],
+  ["R D2 R U2 L", "R B2 L F2 L", "R B2 L F2 L'", "R B2 L' F2 L", "R B2 L' F2 L'", "R B2 R U2 R", "R B2 R U2 R'", "R B2 R' D2 R", "R B2 R' D2 R'", "R D2 L F2 R", "R D2 L F2 R'", "R D2 L' B2 R", "R D2 L' B2 R'", "R D2 R U2 L'", "R D2 R' U2 L", "R D2 R' U2 L'", "R F2 L B2 L", "R F2 L B2 L'", "R F2 L' B2 L", "R F2 L' B2 L'", "R F2 R D2 R", "R F2 R D2 R'", "R F2 R' U2 R", "R F2 R' U2 R'", "R U2 L B2 R", "R U2 L B2 R'", "R U2 L' F2 R", "R U2 L' F2 R'", "R U2 R D2 L", "R U2 R D2 L'", "R U2 R' D2 L", "R U2 R' D2 L'"],
+  ["R U' R U R", "R D R' D' R", "R D R' D' R'", "R D' R D R", "R D' R D R'", "R U R' U' R", "R U R' U' R'", "R U' R U R'"],
+  ["R B2 R U R", "R B2 L U L", "R B2 L U L'", "R B2 L' D' L", "R B2 L' D' L'", "R B2 R U R'", "R B2 R' D' R", "R B2 R' D' R'", "R F2 L D L", "R F2 L D L'", "R F2 L' U' L", "R F2 L' U' L'", "R F2 R D R", "R F2 R D R'", "R F2 R' U' R", "R F2 R' U' R'"],
+  ["R D L U2 L", "R D L U2 L'", "R D R B2 R", "R D R B2 R'", "R D' L' U2 L", "R D' L' U2 L'", "R D' R' F2 R", "R D' R' F2 R'", "R U L D2 L", "R U L D2 L'", "R U R F2 R", "R U R F2 R'", "R U' L' D2 L", "R U' L' D2 L'", "R U' R' B2 R", "R U' R' B2 R'"],
+  ["R D R' U R", "R D R' U R'", "R D' R U' R", "R D' R U' R'", "R U R' D R", "R U R' D R'", "R U' R D' R", "R U' R D' R'"],
+  ["R F2 B2 U L", "R F2 B2 D L", "R F2 B2 D L'", "R F2 B2 D' L", "R F2 B2 D' L'", "R F2 B2 U L'", "R F2 B2 U' L", "R F2 B2 U' L'"],
+  ["R U B2 U2 R", "R D B2 U2 L", "R D B2 U2 L'", "R D F2 D2 R", "R D F2 D2 R'", "R D' B2 D2 R", "R D' B2 D2 R'", "R D' F2 U2 L", "R D' F2 U2 L'", "R U B2 U2 R'", "R U F2 D2 L", "R U F2 D2 L'", "R U' B2 D2 L", "R U' B2 D2 L'", "R U' F2 U2 R", "R U' F2 U2 R'"],
+  ["R U F2 B2 L", "R D F2 B2 L", "R D F2 B2 L'", "R D' F2 B2 L", "R D' F2 B2 L'", "R U F2 B2 L'", "R U' F2 B2 L", "R U' F2 B2 L'"],
+  ["R U F2 U2 R", "R D B2 D2 R", "R D B2 D2 R'", "R D F2 U2 L", "R D F2 U2 L'", "R D' B2 U2 L", "R D' B2 U2 L'", "R D' F2 D2 R", "R D' F2 D2 R'", "R U B2 D2 L", "R U B2 D2 L'", "R U F2 U2 R'", "R U' B2 U2 R", "R U' B2 U2 R'", "R U' F2 D2 L", "R U' F2 D2 L'"],
+  ["R U L U2 R", "R D L D2 R", "R D L D2 R'", "R D R F2 L", "R D R F2 L'", "R D' L' D2 R", "R D' L' D2 R'", "R D' R' B2 L", "R D' R' B2 L'", "R U L U2 R'", "R U R B2 L", "R U R B2 L'", "R U' L' U2 R", "R U' L' U2 R'", "R U' R' F2 L", "R U' R' F2 L'"],
+  ["R U R U R", "R D R D R", "R D R D R'", "R D' R' D' R", "R D' R' D' R'", "R U R U R'", "R U' R' U' R", "R U' R' U' R'"],
+  ["R U2 B2 U R", "R D2 B2 D' R", "R D2 B2 D' R'", "R D2 B2 U' L", "R D2 B2 U' L'", "R D2 F2 D R", "R D2 F2 D R'", "R D2 F2 U L", "R D2 F2 U L'", "R U2 B2 D L", "R U2 B2 D L'", "R U2 B2 U R'", "R U2 F2 D' L", "R U2 F2 D' L'", "R U2 F2 U' R", "R U2 F2 U' R'"],
+  ["R U2 F2 U R", "R D2 B2 D R", "R D2 B2 D R'", "R D2 B2 U L", "R D2 B2 U L'", "R D2 F2 D' R", "R D2 F2 D' R'", "R D2 F2 U' L", "R D2 F2 U' L'", "R U2 B2 D' L", "R U2 B2 D' L'", "R U2 B2 U' R", "R U2 B2 U' R'", "R U2 F2 D L", "R U2 F2 D L'", "R U2 F2 U R'"],
+  ["R U2 L U R", "R D2 L D R", "R D2 L D R'", "R D2 L' D' R", "R D2 L' D' R'", "R D2 R U L", "R D2 R U L'", "R D2 R' U' L", "R D2 R' U' L'", "R U2 L U R'", "R U2 L' U' R", "R U2 L' U' R'", "R U2 R D L", "R U2 R D L'", "R U2 R' D' L", "R U2 R' D' L'"],
+  ["R B2 U B2 R", "R B2 D B2 R", "R B2 D B2 R'", "R B2 D' B2 R", "R B2 D' B2 R'", "R B2 U B2 R'", "R B2 U' B2 R", "R B2 U' B2 R'", "R F2 D F2 R", "R F2 D F2 R'", "R F2 D' F2 R", "R F2 D' F2 R'", "R F2 U F2 R", "R F2 U F2 R'", "R F2 U' F2 R", "R F2 U' F2 R'"],
+  ["R D R2 U R", "R D R2 U R'", "R D' R2 U' R", "R D' R2 U' R'", "R U R2 D R", "R U R2 D R'", "R U' R2 D' R", "R U' R2 D' R'"],
+  ["R U L2 U R", "R D L2 D R", "R D L2 D R'", "R D' L2 D' R", "R D' L2 D' R'", "R U L2 U R'", "R U' L2 U' R", "R U' L2 U' R'"],
+  ["R U' R2 U R", "R D' R2 D R", "R D' R2 D R'", "R U' R2 U R'"],
+  ["R U2 F2 B2 L", "R B2 U2 D2 L", "R B2 U2 D2 L'", "R D2 F2 B2 L", "R D2 F2 B2 L'", "R F2 U2 D2 L", "R F2 U2 D2 L'", "R U2 F2 B2 L'"],
+  ["R U2 L2 U R", "R D2 L2 D R", "R D2 L2 D R'", "R D2 L2 D' R", "R D2 L2 D' R'", "R D2 R2 U R", "R D2 R2 U R'", "R D2 R2 U' R", "R D2 R2 U' R'", "R U2 L2 U R'", "R U2 L2 U' R", "R U2 L2 U' R'", "R U2 R2 D R", "R U2 R2 D R'", "R U2 R2 D' R", "R U2 R2 D' R'"],
+  ["R B2 R2 U R", "R B2 R2 D' R", "R B2 R2 D' R'", "R B2 R2 U R'", "R F2 R2 D R", "R F2 R2 D R'", "R F2 R2 U' R", "R F2 R2 U' R'"],
+  ["R B2 R2 U2 L", "R B2 L2 D2 L", "R B2 L2 D2 L'", "R B2 L2 U2 L", "R B2 L2 U2 L'", "R B2 R2 D2 L", "R B2 R2 D2 L'", "R B2 R2 U2 L'", "R D2 L2 B2 L", "R D2 L2 B2 L'", "R D2 L2 F2 L", "R D2 L2 F2 L'", "R D2 R2 B2 L", "R D2 R2 B2 L'", "R D2 R2 F2 L", "R D2 R2 F2 L'", "R F2 L2 D2 L", "R F2 L2 D2 L'", "R F2 L2 U2 L", "R F2 L2 U2 L'", "R F2 R2 D2 L", "R F2 R2 D2 L'", "R F2 R2 U2 L", "R F2 R2 U2 L'", "R U2 L2 B2 L", "R U2 L2 B2 L'", "R U2 L2 F2 L", "R U2 L2 F2 L'", "R U2 R2 B2 L", "R U2 R2 B2 L'", "R U2 R2 F2 L", "R U2 R2 F2 L'"],
+  ["R B2 R2 U2 R", "R B2 L2 D2 R", "R B2 L2 D2 R'", "R B2 L2 U2 R", "R B2 L2 U2 R'", "R B2 R2 D2 R", "R B2 R2 D2 R'", "R B2 R2 U2 R'", "R D2 L2 B2 R", "R D2 L2 B2 R'", "R D2 L2 F2 R", "R D2 L2 F2 R'", "R D2 R2 B2 R", "R D2 R2 B2 R'", "R D2 R2 F2 R", "R D2 R2 F2 R'", "R F2 L2 D2 R", "R F2 L2 D2 R'", "R F2 L2 U2 R", "R F2 L2 U2 R'", "R F2 R2 D2 R", "R F2 R2 D2 R'", "R F2 R2 U2 R", "R F2 R2 U2 R'", "R U2 L2 B2 R", "R U2 L2 B2 R'", "R U2 L2 F2 R", "R U2 L2 F2 R'", "R U2 R2 B2 R", "R U2 R2 B2 R'", "R U2 R2 F2 R", "R U2 R2 F2 R'"],
+  ["R D B2 U R", "R D B2 U R'", "R D' F2 U' R", "R D' F2 U' R'", "R U F2 D R", "R U F2 D R'", "R U' B2 D' R", "R U' B2 D' R'"],
+  ["R D L' U2 L", "R D L' U2 L'", "R D R' F2 R", "R D R' F2 R'", "R D' L U2 L", "R D' L U2 L'", "R D' R B2 R", "R D' R B2 R'", "R U L' D2 L", "R U L' D2 L'", "R U R' B2 R", "R U R' B2 R'", "R U' L D2 L", "R U' L D2 L'", "R U' R F2 R", "R U' R F2 R'"],
+  ["R D L2 U' R", "R D L2 U' R'", "R D' L2 U R", "R D' L2 U R'", "R U L2 D' R", "R U L2 D' R'", "R U' L2 D R", "R U' L2 D R'"],
+  ["R F2 L2 U R", "R B2 L2 D R", "R B2 L2 D R'", "R B2 L2 U' R", "R B2 L2 U' R'", "R F2 L2 D' R", "R F2 L2 D' R'", "R F2 L2 U R'"],
+  ["R L U R L", "R L D R L", "R L D R L'", "R L D R' L", "R L D R' L'", "R L D' R L", "R L D' R L'", "R L D' R' L", "R L D' R' L'", "R L U R L'", "R L U R' L", "R L U R' L'", "R L U' R L", "R L U' R L'", "R L U' R' L", "R L U' R' L'", "R L' D R L", "R L' D R L'", "R L' D R' L", "R L' D R' L'", "R L' D' R L", "R L' D' R L'", "R L' D' R' L", "R L' D' R' L'", "R L' U R L", "R L' U R L'", "R L' U R' L", "R L' U R' L'", "R L' U' R L", "R L' U' R L'", "R L' U' R' L", "R L' U' R' L'"],
+  ["R U B2 U L", "R D F2 D L", "R D F2 D L'", "R D' B2 D' L", "R D' B2 D' L'", "R U B2 U L'", "R U' F2 U' L", "R U' F2 U' L'"],
+  ["R U F2 U' R", "R D B2 D' R", "R D B2 D' R'", "R D' F2 D R", "R D' F2 D R'", "R U F2 U' R'", "R U' B2 U R", "R U' B2 U R'"],
+  ["R U L U' R", "R D L D' R", "R D L D' R'", "R D R' D L", "R D R' D L'", "R D' L' D R", "R D' L' D R'", "R D' R D' L", "R D' R D' L'", "R U L U' R'", "R U R' U L", "R U R' U L'", "R U' L' U R", "R U' L' U R'", "R U' R U' L", "R U' R U' L'"],
+  ["R U L' U L", "R D L' D L", "R D L' D L'", "R D' L D' L", "R D' L D' L'", "R U L' U L'", "R U' L U' L", "R U' L U' L'"],
+  ["R U L' U2 R", "R D L' D2 R", "R D L' D2 R'", "R D R' B2 L", "R D R' B2 L'", "R D' L D2 R", "R D' L D2 R'", "R D' R F2 L", "R D' R F2 L'", "R U L' U2 R'", "R U R' F2 L", "R U R' F2 L'", "R U' L U2 R", "R U' L U2 R'", "R U' R B2 L", "R U' R B2 L'"],
+  ["R U R2 F2 R", "R D L2 F2 R", "R D L2 F2 R'", "R D R2 B2 R", "R D R2 B2 R'", "R D' L2 B2 R", "R D' L2 B2 R'", "R D' R2 F2 R", "R D' R2 F2 R'", "R U L2 B2 R", "R U L2 B2 R'", "R U R2 F2 R'", "R U' L2 F2 R", "R U' L2 F2 R'", "R U' R2 B2 R", "R U' R2 B2 R'"],
+  ["R U' L U R", "R D L' D' R", "R D L' D' R'", "R D' L D R", "R D' L D R'", "R U L' U' R", "R U L' U' R'", "R U' L U R'"],
+  ["R U2 R U R", "R B2 R D L", "R B2 R D L'", "R B2 R' U' L", "R B2 R' U' L'", "R D2 R D R", "R D2 R D R'", "R D2 R' D' R", "R D2 R' D' R'", "R F2 R U L", "R F2 R U L'", "R F2 R' D' L", "R F2 R' D' L'", "R U2 R U R'", "R U2 R' U' R", "R U2 R' U' R'"],
+  ["R' U R U2 R", "R D' L' F2 L", "R D' L' F2 L'", "R D' R' D2 R", "R D' R' D2 R'", "R U' L' B2 L", "R U' L' B2 L'", "R U' R' U2 R", "R U' R' U2 R'"],
+  ["R B2 L2 U L", "R B2 L2 D' L", "R B2 L2 D' L'", "R B2 L2 U L'", "R F2 L2 D L", "R F2 L2 D L'", "R F2 L2 U' L", "R F2 L2 U' L'"],
+  ["R D F2 U' L", "R D F2 U' L'", "R D' B2 U L", "R D' B2 U L'", "R U B2 D' L", "R U B2 D' L'", "R U' F2 D L", "R U' F2 D L'"],
+  ["R D L U' L", "R D L U' L'", "R D' L' U L", "R D' L' U L'", "R U L D' L", "R U L D' L'", "R U' L' D L", "R U' L' D L'"],
+  ["R D R U2 L", "R D L F2 R", "R D L F2 R'", "R D R U2 L'", "R D' L' B2 R", "R D' L' B2 R'", "R D' R' U2 L", "R D' R' U2 L'", "R U L B2 R", "R U L B2 R'", "R U R D2 L", "R U R D2 L'", "R U' L' F2 R", "R U' L' F2 R'", "R U' R' D2 L", "R U' R' D2 L'"],
+  ["R D' R U L", "R D R' U' L", "R D R' U' L'", "R D' R U L'", "R U R' D' L", "R U R' D' L'", "R U' R D L", "R U' R D L'"],
+  ["R D2 L U L", "R B2 L D R", "R B2 L D R'", "R B2 L' U' R", "R B2 L' U' R'", "R D2 L U L'", "R D2 L' U' L", "R D2 L' U' L'", "R F2 L U R", "R F2 L U R'", "R F2 L' D' R", "R F2 L' D' R'", "R U2 L D L", "R U2 L D L'", "R U2 L' D' L", "R U2 L' D' L'"],
+  ["R F2 R2 U L", "R B2 R2 D L", "R B2 R2 D L'", "R B2 R2 U' L", "R B2 R2 U' L'", "R F2 R2 D' L", "R F2 R2 D' L'", "R F2 R2 U L'"],
+  ["R U R2 B2 L", "R D L2 B2 L", "R D L2 B2 L'", "R D R2 F2 L", "R D R2 F2 L'", "R D' L2 F2 L", "R D' L2 F2 L'", "R D' R2 B2 L", "R D' R2 B2 L'", "R U L2 F2 L", "R U L2 F2 L'", "R U R2 B2 L'", "R U' L2 B2 L", "R U' L2 B2 L'", "R U' R2 F2 L", "R U' R2 F2 L'"],
+  ["R U2 F2 B2 R", "R B2 U2 D2 R", "R B2 U2 D2 R'", "R D2 F2 B2 R", "R D2 F2 B2 R'", "R F2 U2 D2 R", "R F2 U2 D2 R'", "R U2 F2 B2 R'"],
+  ["R U2 L2 U L", "R D2 L2 D L", "R D2 L2 D L'", "R D2 L2 D' L", "R D2 L2 D' L'", "R D2 R2 U L", "R D2 R2 U L'", "R D2 R2 U' L", "R D2 R2 U' L'", "R U2 L2 U L'", "R U2 L2 U' L", "R U2 L2 U' L'", "R U2 R2 D L", "R U2 R2 D L'", "R U2 R2 D' L", "R U2 R2 D' L'"],
+  ["R B2 R U' L", "R B2 R U' L'", "R B2 R' D L", "R B2 R' D L'", "R F2 R D' L", "R F2 R D' L'", "R F2 R' U L", "R F2 R' U L'"],
+  ["R B2 R' U L", "R B2 R D' L", "R B2 R D' L'", "R B2 R' U L'", "R F2 R U' L", "R F2 R U' L'", "R F2 R' D L", "R F2 R' D L'"],
+  ["R B2 U D2 L", "R B2 U D2 L'", "R B2 U2 D' L", "R B2 U2 D' L'", "R F2 U' D2 L", "R F2 U' D2 L'", "R F2 U2 D L", "R F2 U2 D L'"],
+  ["R B2 U2 D L", "R B2 U' D2 L", "R B2 U' D2 L'", "R B2 U2 D L'", "R F2 U D2 L", "R F2 U D2 L'", "R F2 U2 D' L", "R F2 U2 D' L'"],
+  ["R D R U' R", "R D R U' R'", "R D' R' U R", "R D' R' U R'", "R U R D' R", "R U R D' R'", "R U' R' D R", "R U' R' D R'"],
+  ["R D R' U2 R", "R D L' B2 L", "R D L' B2 L'", "R D R' U2 R'", "R D' L F2 L", "R D' L F2 L'", "R D' R U2 R", "R D' R U2 R'", "R U L' F2 L", "R U L' F2 L'", "R U R' D2 R", "R U R' D2 R'", "R U' L B2 L", "R U' L B2 L'", "R U' R D2 R", "R U' R D2 R'"],
+  ["R D' R U R", "R D R' U' R", "R D R' U' R'", "R D' R U R'", "R U R' D' R", "R U R' D' R'", "R U' R D R", "R U' R D R'"],
+  ["R D2 R U' R", "R D2 R U' R'", "R D2 R' U R", "R D2 R' U R'", "R U2 R D' R", "R U2 R D' R'", "R U2 R' D R", "R U2 R' D R'"],
+  ["R U B2 U R", "R D F2 D R", "R D F2 D R'", "R D' B2 D' R", "R D' B2 D' R'", "R U B2 U R'", "R U' F2 U' R", "R U' F2 U' R'"],
+  ["R U F2 U R", "R D B2 D R", "R D B2 D R'", "R D' F2 D' R", "R D' F2 D' R'", "R U F2 U R'", "R U' B2 U' R", "R U' B2 U' R'"],
+  ["R U L U L", "R D L D L", "R D L D L'", "R D' L' D' L", "R D' L' D' L'", "R U L U L'", "R U' L' U' L", "R U' L' U' L'"],
+  ["R U R U L", "R D R D L", "R D R D L'", "R D' R' D' L", "R D' R' D' L'", "R U R U L'", "R U' R' U' L", "R U' R' U' L'"],
+  ["R U R' U2 R", "R D L' F2 L", "R D L' F2 L'", "R D R' D2 R", "R D R' D2 R'", "R D' L B2 L", "R D' L B2 L'", "R D' R D2 R", "R D' R D2 R'", "R U L' B2 L", "R U L' B2 L'", "R U R' U2 R'", "R U' L F2 L", "R U' L F2 L'", "R U' R U2 R", "R U' R U2 R'"],
+  ["R U2 R U' R", "R D2 R D' R", "R D2 R D' R'", "R D2 R' D R", "R D2 R' D R'", "R U2 R U' R'", "R U2 R' U R", "R U2 R' U R'"],
+  ["R B2 L U' R", "R B2 L U' R'", "R B2 L' D R", "R B2 L' D R'", "R F2 L D' R", "R F2 L D' R'", "R F2 L' U R", "R F2 L' U R'"],
+  ["R B2 L' U R", "R B2 L D' R", "R B2 L D' R'", "R B2 L' U R'", "R F2 L U' R", "R F2 L U' R'", "R F2 L' D R", "R F2 L' D R'"],
+  ["R B2 U D2 R", "R B2 U D2 R'", "R B2 U2 D' R", "R B2 U2 D' R'", "R F2 U' D2 R", "R F2 U' D2 R'", "R F2 U2 D R", "R F2 U2 D R'"],
+  ["R B2 U2 D R", "R B2 U' D2 R", "R B2 U' D2 R'", "R B2 U2 D R'", "R F2 U D2 R", "R F2 U D2 R'", "R F2 U2 D' R", "R F2 U2 D' R'"],
+  ["R D B2 U L", "R D B2 U L'", "R D' F2 U' L", "R D' F2 U' L'", "R U F2 D L", "R U F2 D L'", "R U' B2 D' L", "R U' B2 D' L'"],
+  ["R D F2 U L", "R D F2 U L'", "R D' B2 U' L", "R D' B2 U' L'", "R U B2 D L", "R U B2 D L'", "R U' F2 D' L", "R U' F2 D' L'"],
+  ["R D L U L", "R D L U L'", "R D' L' U' L", "R D' L' U' L'", "R U L D L", "R U L D L'", "R U' L' D' L", "R U' L' D' L'"],
+  ["R D R U L", "R D R U L'", "R D' R' U' L", "R D' R' U' L'", "R U R D L", "R U R D L'", "R U' R' D' L", "R U' R' D' L'"],
+  ["R D R' U2 L", "R D L' B2 R", "R D L' B2 R'", "R D R' U2 L'", "R D' L F2 R", "R D' L F2 R'", "R D' R U2 L", "R D' R U2 L'", "R U L' F2 R", "R U L' F2 R'", "R U R' D2 L", "R U R' D2 L'", "R U' L B2 R", "R U' L B2 R'", "R U' R D2 L", "R U' R D2 L'"],
+  ["R D2 L U' L", "R D2 L U' L'", "R D2 L' U L", "R D2 L' U L'", "R U2 L D' L", "R U2 L D' L'", "R U2 L' D L", "R U2 L' D L'"],
+  ["R U L' U R", "R D L' D R", "R D L' D R'", "R D R D' L", "R D R D' L'", "R D' L D' R", "R D' L D' R'", "R D' R' D L", "R D' R' D L'", "R U L' U R'", "R U R U' L", "R U R U' L'", "R U' L U' R", "R U' L U' R'", "R U' R' U L", "R U' R' U L'"],
+  ["R U L2 U L", "R D L2 D L", "R D L2 D L'", "R D' L2 D' L", "R D' L2 D' L'", "R U L2 U L'", "R U' L2 U' L", "R U' L2 U' L'"],
+  ["R U R' U2 L", "R D L' F2 R", "R D L' F2 R'", "R D R' D2 L", "R D R' D2 L'", "R D' L B2 R", "R D' L B2 R'", "R D' R D2 L", "R D' R D2 L'", "R U L' B2 R", "R U L' B2 R'", "R U R' U2 L'", "R U' L F2 R", "R U' L F2 R'", "R U' R U2 L", "R U' R U2 L'"],
+  ["R U R2 U L", "R D R2 D L", "R D R2 D L'", "R D' R2 D' L", "R D' R2 D' L'", "R U R2 U L'", "R U' R2 U' L", "R U' R2 U' L'"],
+  ["R U' L U L", "R D L' D' L", "R D L' D' L'", "R D' L D L", "R D' L D L'", "R U L' U' L", "R U L' U' L'", "R U' L U L'"],
+  ["R U2 L U' L", "R D2 L D' L", "R D2 L D' L'", "R D2 L' D L", "R D2 L' D L'", "R U2 L U' L'", "R U2 L' U L", "R U2 L' U L'"],
+  ["R D L2 U L", "R D L2 U L'", "R D' L2 U' L", "R D' L2 U' L'", "R U L2 D L", "R U L2 D L'", "R U' L2 D' L", "R U' L2 D' L'"],
+  ["R D R2 U L", "R D R2 U L'", "R D' R2 U' L", "R D' R2 U' L'", "R U R2 D L", "R U R2 D L'", "R U' R2 D' L", "R U' R2 D' L'"],
+  ["R D L2 U R", "R D L2 U R'", "R D' L2 U' R", "R D' L2 U' R'", "R U L2 D R", "R U L2 D R'", "R U' L2 D' R", "R U' L2 D' R'"],
+  ["R D R U R", "R D R U R'", "R D' R' U' R", "R D' R' U' R'", "R U R D R", "R U R D R'", "R U' R' D' R", "R U' R' D' R'"],
+  ["R D R U2 R", "R D L F2 L", "R D L F2 L'", "R D R U2 R'", "R D' L' B2 L", "R D' L' B2 L'", "R D' R' U2 R", "R D' R' U2 R'", "R U L B2 L", "R U L B2 L'", "R U R D2 R", "R U R D2 R'", "R U' L' F2 L", "R U' L' F2 L'", "R U' R' D2 R", "R U' R' D2 R'"],
+  ["R D2 L U2 R", "R B2 L D2 L", "R B2 L D2 L'", "R B2 L' U2 L", "R B2 L' U2 L'", "R B2 R F2 R", "R B2 R F2 R'", "R B2 R' F2 R", "R B2 R' F2 R'", "R D2 L U2 R'", "R D2 L' U2 R", "R D2 L' U2 R'", "R D2 R B2 L", "R D2 R B2 L'", "R D2 R' F2 L", "R D2 R' F2 L'", "R F2 L U2 L", "R F2 L U2 L'", "R F2 L' D2 L", "R F2 L' D2 L'", "R F2 R B2 R", "R F2 R B2 R'", "R F2 R' B2 R", "R F2 R' B2 R'", "R U2 L D2 R", "R U2 L D2 R'", "R U2 L' D2 R", "R U2 L' D2 R'", "R U2 R F2 L", "R U2 R F2 L'", "R U2 R' B2 L", "R U2 R' B2 L'"],
+  ["R D2 L2 U R", "R D2 L2 U R'", "R D2 L2 U' R", "R D2 L2 U' R'", "R U2 L2 D R", "R U2 L2 D R'", "R U2 L2 D' R", "R U2 L2 D' R'"],
+  ["R D2 R U R", "R B2 R U L", "R B2 R U L'", "R B2 R' D' L", "R B2 R' D' L'", "R D2 R U R'", "R D2 R' U' R", "R D2 R' U' R'", "R F2 R D L", "R F2 R D L'", "R F2 R' U' L", "R F2 R' U' L'", "R U2 R D R", "R U2 R D R'", "R U2 R' D' R", "R U2 R' D' R'"],
+  ["R D2 R U2 R", "R B2 L F2 R", "R B2 L F2 R'", "R B2 L' F2 R", "R B2 L' F2 R'", "R B2 R U2 L", "R B2 R U2 L'", "R B2 R' D2 L", "R B2 R' D2 L'", "R D2 L F2 L", "R D2 L F2 L'", "R D2 L' B2 L", "R D2 L' B2 L'", "R D2 R U2 R'", "R D2 R' U2 R", "R D2 R' U2 R'", "R F2 L B2 R", "R F2 L B2 R'", "R F2 L' B2 R", "R F2 L' B2 R'", "R F2 R D2 L", "R F2 R D2 L'", "R F2 R' U2 L", "R F2 R' U2 L'", "R U2 L B2 L", "R U2 L B2 L'", "R U2 L' F2 L", "R U2 L' F2 L'", "R U2 R D2 R", "R U2 R D2 R'", "R U2 R' D2 R", "R U2 R' D2 R'"],
+  ["R F2 R2 U R", "R B2 R2 D R", "R B2 R2 D R'", "R B2 R2 U' R", "R B2 R2 U' R'", "R F2 R2 D' R", "R F2 R2 D' R'", "R F2 R2 U R'"],
+  ["R U R' U R", "R D R' D R", "R D R' D R'", "R D' R D' R", "R D' R D' R'", "R U R' U R'", "R U' R U' R", "R U' R U' R'"],
+  ["R U R2 B2 R", "R B2 L2 D' R", "R B2 L2 D' R'", "R B2 L2 U R", "R B2 L2 U R'", "R D L2 B2 R", "R D L2 B2 R'", "R D R2 F2 R", "R D R2 F2 R'", "R D' L2 F2 R", "R D' L2 F2 R'", "R D' R2 B2 R", "R D' R2 B2 R'", "R F2 L2 D R", "R F2 L2 D R'", "R F2 L2 U' R", "R F2 L2 U' R'", "R U L2 F2 R", "R U L2 F2 R'", "R U R2 B2 R'", "R U' L2 B2 R", "R U' L2 B2 R'", "R U' R2 F2 R", "R U' R2 F2 R'"],
+  ["R U R2 U R", "R D R2 D R", "R D R2 D R'", "R D' R2 D' R", "R D' R2 D' R'", "R U R2 U R'", "R U' R2 U' R", "R U' R2 U' R'"],
+  ["R U R2 U2 R", "R D L2 U2 R", "R D L2 U2 R'", "R D R2 D2 R", "R D R2 D2 R'", "R D' L2 U2 R", "R D' L2 U2 R'", "R D' R2 D2 R", "R D' R2 D2 R'", "R U L2 D2 R", "R U L2 D2 R'", "R U R2 U2 R'", "R U' L2 D2 R", "R U' L2 D2 R'", "R U' R2 U2 R", "R U' R2 U2 R'"],
+  ["R U2 R2 U R", "R D2 R2 D R", "R D2 R2 D R'", "R D2 R2 D' R", "R D2 R2 D' R'", "R U2 R2 U R'", "R U2 R2 U' R", "R U2 R2 U' R'"],
+  ["R B2 R2 U L", "R B2 R2 D' L", "R B2 R2 D' L'", "R B2 R2 U L'", "R F2 R2 D L", "R F2 R2 D L'", "R F2 R2 U' L", "R F2 R2 U' L'"],
+  ["R B2 U D R", "R B2 U D L", "R B2 U D L'", "R B2 U D R'", "R B2 U' D' L", "R B2 U' D' L'", "R B2 U' D' R", "R B2 U' D' R'", "R F2 U D L", "R F2 U D L'", "R F2 U D R", "R F2 U D R'", "R F2 U' D' L", "R F2 U' D' L'", "R F2 U' D' R", "R F2 U' D' R'"],
+  ["R B2 U D' R", "R B2 U D' L", "R B2 U D' L'", "R B2 U D' R'", "R F2 U' D L", "R F2 U' D L'", "R F2 U' D R", "R F2 U' D R'"],
+  ["R B2 U F2 R", "R B2 D F2 R", "R B2 D F2 R'", "R B2 D' F2 R", "R B2 D' F2 R'", "R B2 U F2 R'", "R B2 U' F2 R", "R B2 U' F2 R'", "R F2 D B2 R", "R F2 D B2 R'", "R F2 D' B2 R", "R F2 D' B2 R'", "R F2 U B2 R", "R F2 U B2 R'", "R F2 U' B2 R", "R F2 U' B2 R'"],
+  ["R B2 U R L", "R B2 D R L", "R B2 D R L'", "R B2 D R' L", "R B2 D R' L'", "R B2 D' R L", "R B2 D' R L'", "R B2 D' R' L", "R B2 D' R' L'", "R B2 U R L'", "R B2 U R' L", "R B2 U R' L'", "R B2 U' R L", "R B2 U' R L'", "R B2 U' R' L", "R B2 U' R' L'", "R F2 D R L", "R F2 D R L'", "R F2 D R' L", "R F2 D R' L'", "R F2 D' R L", "R F2 D' R L'", "R F2 D' R' L", "R F2 D' R' L'", "R F2 U R L", "R F2 U R L'", "R F2 U R' L", "R F2 U R' L'", "R F2 U' R L", "R F2 U' R L'", "R F2 U' R' L", "R F2 U' R' L'"],
+  ["R B2 U' D R", "R B2 U' D L", "R B2 U' D L'", "R B2 U' D R'", "R F2 U D' L", "R F2 U D' L'", "R F2 U D' R", "R F2 U D' R'"],
+  ["R D F2 U R", "R D F2 U R'", "R D' B2 U' R", "R D' B2 U' R'", "R U B2 D R", "R U B2 D R'", "R U' F2 D' R", "R U' F2 D' R'"],
+  ["R D L' U L", "R D L' U L'", "R D' L U' L", "R D' L U' L'", "R U L' D L", "R U L' D L'", "R U' L D' L", "R U' L D' L'"],
+  ["R D L' U2 R", "R D L' U2 R'", "R D R' F2 L", "R D R' F2 L'", "R D' L U2 R", "R D' L U2 R'", "R D' R B2 L", "R D' R B2 L'", "R U L' D2 R", "R U L' D2 R'", "R U R' B2 L", "R U R' B2 L'", "R U' L D2 R", "R U' L D2 R'", "R U' R F2 L", "R U' R F2 L'"],
+  ["R D R U' L", "R D R U' L'", "R D R' U L", "R D R' U L'", "R D' R U' L", "R D' R U' L'", "R D' R' U L", "R D' R' U L'", "R U R D' L", "R U R D' L'", "R U R' D L", "R U R' D L'", "R U' R D' L", "R U' R D' L'", "R U' R' D L", "R U' R' D L'"],
+  ["R D' L U L", "R D L' U' L", "R D L' U' L'", "R D' L U L'", "R U L' D' L", "R U L' D' L'", "R U' L D L", "R U' L D L'"],
+  ["R L B2 U R", "R L B2 D L", "R L B2 D L'", "R L B2 D' R", "R L B2 D' R'", "R L B2 U R'", "R L B2 U' L", "R L B2 U' L'", "R L F2 D R", "R L F2 D R'", "R L F2 D' L", "R L F2 D' L'", "R L F2 U L", "R L F2 U L'", "R L F2 U' R", "R L F2 U' R'", "R L' B2 D L", "R L' B2 D L'", "R L' B2 D' R", "R L' B2 D' R'", "R L' B2 U R", "R L' B2 U R'", "R L' B2 U' L", "R L' B2 U' L'", "R L' F2 D R", "R L' F2 D R'", "R L' F2 D' L", "R L' F2 D' L'", "R L' F2 U L", "R L' F2 U L'", "R L' F2 U' R", "R L' F2 U' R'"],
+  ["R L F2 U R", "R L B2 D R", "R L B2 D R'", "R L B2 D' L", "R L B2 D' L'", "R L B2 U L", "R L B2 U L'", "R L B2 U' R", "R L B2 U' R'", "R L F2 D L", "R L F2 D L'", "R L F2 D' R", "R L F2 D' R'", "R L F2 U R'", "R L F2 U' L", "R L F2 U' L'", "R L' B2 D R", "R L' B2 D R'", "R L' B2 D' L", "R L' B2 D' L'", "R L' B2 U L", "R L' B2 U L'", "R L' B2 U' R", "R L' B2 U' R'", "R L' F2 D L", "R L' F2 D L'", "R L' F2 D' R", "R L' F2 D' R'", "R L' F2 U R", "R L' F2 U R'", "R L' F2 U' L", "R L' F2 U' L'"],
+  ["R L U B2 R", "R L D B2 L", "R L D B2 L'", "R L D F2 R", "R L D F2 R'", "R L D' B2 R", "R L D' B2 R'", "R L D' F2 L", "R L D' F2 L'", "R L U B2 R'", "R L U F2 L", "R L U F2 L'", "R L U' B2 L", "R L U' B2 L'", "R L U' F2 R", "R L U' F2 R'", "R L' D B2 L", "R L' D B2 L'", "R L' D F2 R", "R L' D F2 R'", "R L' D' B2 R", "R L' D' B2 R'", "R L' D' F2 L", "R L' D' F2 L'", "R L' U B2 R", "R L' U B2 R'", "R L' U F2 L", "R L' U F2 L'", "R L' U' B2 L", "R L' U' B2 L'", "R L' U' F2 R", "R L' U' F2 R'"],
+  ["R L U D2 R", "R L U D2 L", "R L U D2 L'", "R L U D2 R'", "R L U' D2 L", "R L U' D2 L'", "R L U' D2 R", "R L U' D2 R'", "R L U2 D L", "R L U2 D L'", "R L U2 D R", "R L U2 D R'", "R L U2 D' L", "R L U2 D' L'", "R L U2 D' R", "R L U2 D' R'", "R L' U D2 L", "R L' U D2 L'", "R L' U D2 R", "R L' U D2 R'", "R L' U' D2 L", "R L' U' D2 L'", "R L' U' D2 R", "R L' U' D2 R'", "R L' U2 D L", "R L' U2 D L'", "R L' U2 D R", "R L' U2 D R'", "R L' U2 D' L", "R L' U2 D' L'", "R L' U2 D' R", "R L' U2 D' R'"],
+  ["R L U F2 R", "R L D B2 R", "R L D B2 R'", "R L D F2 L", "R L D F2 L'", "R L D' B2 L", "R L D' B2 L'", "R L D' F2 R", "R L D' F2 R'", "R L U B2 L", "R L U B2 L'", "R L U F2 R'", "R L U' B2 R", "R L U' B2 R'", "R L U' F2 L", "R L U' F2 L'", "R L' D B2 R", "R L' D B2 R'", "R L' D F2 L", "R L' D F2 L'", "R L' D' B2 L", "R L' D' B2 L'", "R L' D' F2 R", "R L' D' F2 R'", "R L' U B2 L", "R L' U B2 L'", "R L' U F2 R", "R L' U F2 R'", "R L' U' B2 R", "R L' U' B2 R'", "R L' U' F2 L", "R L' U' F2 L'"],
+  ["R U D B2 R", "R U D B2 L", "R U D B2 L'", "R U D B2 R'", "R U D F2 L", "R U D F2 L'", "R U D F2 R", "R U D F2 R'", "R U' D' B2 L", "R U' D' B2 L'", "R U' D' B2 R", "R U' D' B2 R'", "R U' D' F2 L", "R U' D' F2 L'", "R U' D' F2 R", "R U' D' F2 R'"],
+  ["R U D' B2 R", "R U D' B2 L", "R U D' B2 L'", "R U D' B2 R'", "R U' D F2 L", "R U' D F2 L'", "R U' D F2 R", "R U' D F2 R'"],
+  ["R U D' F2 R", "R U D' F2 L", "R U D' F2 L'", "R U D' F2 R'", "R U' D B2 L", "R U' D B2 L'", "R U' D B2 R", "R U' D B2 R'"],
+  ["R U F2 U L", "R D B2 D L", "R D B2 D L'", "R D' F2 D' L", "R D' F2 D' L'", "R U F2 U L'", "R U' B2 U' L", "R U' B2 U' L'"],
+  ["R U L U R", "R D L D R", "R D L D R'", "R D' L' D' R", "R D' L' D' R'", "R U L U R'", "R U' L' U' R", "R U' L' U' R'"],
+  ["R U L' U2 L", "R D L' D2 L", "R D L' D2 L'", "R D R' B2 R", "R D R' B2 R'", "R D' L D2 L", "R D' L D2 L'", "R D' R F2 R", "R D' R F2 R'", "R U L' U2 L'", "R U R' F2 R", "R U R' F2 R'", "R U' L U2 L", "R U' L U2 L'", "R U' R B2 R", "R U' R B2 R'"],
+  ["R U R U2 L", "R D L B2 R", "R D L B2 R'", "R D R D2 L", "R D R D2 L'", "R D' L' F2 R", "R D' L' F2 R'", "R D' R' D2 L", "R D' R' D2 L'", "R U L F2 R", "R U L F2 R'", "R U R U2 L'", "R U' L' B2 R", "R U' L' B2 R'", "R U' R' U2 L", "R U' R' U2 L'"],
+  ["R U R2 F2 L", "R B2 L2 D L", "R B2 L2 D L'", "R B2 L2 U' L", "R B2 L2 U' L'", "R D L2 F2 L", "R D L2 F2 L'", "R D R2 B2 L", "R D R2 B2 L'", "R D' L2 B2 L", "R D' L2 B2 L'", "R D' R2 F2 L", "R D' R2 F2 L'", "R F2 L2 D' L", "R F2 L2 D' L'", "R F2 L2 U L", "R F2 L2 U L'", "R U L2 B2 L", "R U L2 B2 L'", "R U R2 F2 L'", "R U' L2 F2 L", "R U' L2 F2 L'", "R U' R2 B2 L", "R U' R2 B2 L'"],
+  ["R U2 L U L", "R B2 L U R", "R B2 L U R'", "R B2 L' D' R", "R B2 L' D' R'", "R D2 L D L", "R D2 L D L'", "R D2 L' D' L", "R D2 L' D' L'", "R F2 L D R", "R F2 L D R'", "R F2 L' U' R", "R F2 L' U' R'", "R U2 L U L'", "R U2 L' U' L", "R U2 L' U' L'"],
+  ["R U2 R U2 L", "R B2 L B2 L", "R B2 L B2 L'", "R B2 L U2 R", "R B2 L U2 R'", "R B2 L' B2 L", "R B2 L' B2 L'", "R B2 L' D2 R", "R B2 L' D2 R'", "R B2 R B2 L", "R B2 R B2 L'", "R B2 R D2 R", "R B2 R D2 R'", "R B2 R' B2 L", "R B2 R' B2 L'", "R B2 R' U2 R", "R B2 R' U2 R'", "R D2 L B2 R", "R D2 L B2 R'", "R D2 L D2 L", "R D2 L D2 L'", "R D2 L' D2 L", "R D2 L' D2 L'", "R D2 L' F2 R", "R D2 L' F2 R'", "R D2 R D2 L", "R D2 R D2 L'", "R D2 R F2 R", "R D2 R F2 R'", "R D2 R' B2 R", "R D2 R' B2 R'", "R D2 R' D2 L", "R D2 R' D2 L'", "R F2 L D2 R", "R F2 L D2 R'", "R F2 L F2 L", "R F2 L F2 L'", "R F2 L' F2 L", "R F2 L' F2 L'", "R F2 L' U2 R", "R F2 L' U2 R'", "R F2 R F2 L", "R F2 R F2 L'", "R F2 R U2 R", "R F2 R U2 R'", "R F2 R' D2 R", "R F2 R' D2 R'", "R F2 R' F2 L", "R F2 R' F2 L'", "R U2 L F2 R", "R U2 L F2 R'", "R U2 L U2 L", "R U2 L U2 L'", "R U2 L' B2 R", "R U2 L' B2 R'", "R U2 L' U2 L", "R U2 L' U2 L'", "R U2 R B2 R", "R U2 R B2 R'", "R U2 R U2 L'", "R U2 R' F2 R", "R U2 R' F2 R'", "R U2 R' U2 L", "R U2 R' U2 L'"],
+  ["R B2 U B2 L", "R B2 D' B2 L", "R B2 D' B2 L'", "R B2 U B2 L'", "R F2 D F2 L", "R F2 D F2 L'", "R F2 U' F2 L", "R F2 U' F2 L'"],
+  ["R D2 L2 U L", "R D2 L2 U L'", "R D2 L2 U' L", "R D2 L2 U' L'", "R U2 L2 D L", "R U2 L2 D L'", "R U2 L2 D' L", "R U2 L2 D' L'"],
+  ["R F2 U F2 L", "R B2 D B2 L", "R B2 D B2 L'", "R B2 U' B2 L", "R B2 U' B2 L'", "R F2 D' F2 L", "R F2 D' F2 L'", "R F2 U F2 L'"],
+  ["R U L2 U2 L", "R D L2 D2 L", "R D L2 D2 L'", "R D R2 U2 L", "R D R2 U2 L'", "R D' L2 D2 L", "R D' L2 D2 L'", "R D' R2 U2 L", "R D' R2 U2 L'", "R U L2 U2 L'", "R U R2 D2 L", "R U R2 D2 L'", "R U' L2 U2 L", "R U' L2 U2 L'", "R U' R2 D2 L", "R U' R2 D2 L'"],
+  ["R U2 R2 U L", "R D2 R2 D L", "R D2 R2 D L'", "R D2 R2 D' L", "R D2 R2 D' L'", "R U2 R2 U L'", "R U2 R2 U' L", "R U2 R2 U' L'"],
+  ["R D B2 U' R", "R D B2 U' R'", "R D' F2 U R", "R D' F2 U R'", "R U F2 D' R", "R U F2 D' R'", "R U' B2 D R", "R U' B2 D R'"],
+  ["R D F2 U' R", "R D F2 U' R'", "R D' B2 U R", "R D' B2 U R'", "R U B2 D' R", "R U B2 D' R'", "R U' F2 D R", "R U' F2 D R'"],
+  ["R D L U2 R", "R D L U2 R'", "R D R B2 L", "R D R B2 L'", "R D' L' U2 R", "R D' L' U2 R'", "R D' R' F2 L", "R D' R' F2 L'", "R U L D2 R", "R U L D2 R'", "R U R F2 L", "R U R F2 L'", "R U' L' D2 R", "R U' L' D2 R'", "R U' R' B2 L", "R U' R' B2 L'"],
+  ["R F2 B2 U R", "R F2 B2 D R", "R F2 B2 D R'", "R F2 B2 D' R", "R F2 B2 D' R'", "R F2 B2 U R'", "R F2 B2 U' R", "R F2 B2 U' R'"],
+  ["R F2 R U R", "R B2 L D L", "R B2 L D L'", "R B2 L' U' L", "R B2 L' U' L'", "R B2 R D R", "R B2 R D R'", "R B2 R' U' R", "R B2 R' U' R'", "R F2 L U L", "R F2 L U L'", "R F2 L' D' L", "R F2 L' D' L'", "R F2 R U R'", "R F2 R' D' R", "R F2 R' D' R'"],
+  ["R U B2 U' L", "R D F2 D' L", "R D F2 D' L'", "R D' B2 D L", "R D' B2 D L'", "R U B2 U' L'", "R U' F2 U L", "R U' F2 U L'"],
+  ["R U B2 U2 L", "R D B2 U2 R", "R D B2 U2 R'", "R D F2 D2 L", "R D F2 D2 L'", "R D' B2 D2 L", "R D' B2 D2 L'", "R D' F2 U2 R", "R D' F2 U2 R'", "R U B2 U2 L'", "R U F2 D2 R", "R U F2 D2 R'", "R U' B2 D2 R", "R U' B2 D2 R'", "R U' F2 U2 L", "R U' F2 U2 L'"],
+  ["R U F2 B2 R", "R D F2 B2 R", "R D F2 B2 R'", "R D' F2 B2 R", "R D' F2 B2 R'", "R U F2 B2 R'", "R U' F2 B2 R", "R U' F2 B2 R'"],
+  ["R U F2 U' L", "R D B2 D' L", "R D B2 D' L'", "R D' F2 D L", "R D' F2 D L'", "R U F2 U' L'", "R U' B2 U L", "R U' B2 U L'"],
+  ["R U F2 U2 L", "R D B2 D2 L", "R D B2 D2 L'", "R D F2 U2 R", "R D F2 U2 R'", "R D' B2 U2 R", "R D' B2 U2 R'", "R D' F2 D2 L", "R D' F2 D2 L'", "R U B2 D2 R", "R U B2 D2 R'", "R U F2 U2 L'", "R U' B2 U2 L", "R U' B2 U2 L'", "R U' F2 D2 R", "R U' F2 D2 R'"],
+  ["R U L U' L", "R D L D' L", "R D L D' L'", "R D' L' D L", "R D' L' D L'", "R U L U' L'", "R U' L' U L", "R U' L' U L'"],
+  ["R U L U2 L", "R D L D2 L", "R D L D2 L'", "R D R F2 R", "R D R F2 R'", "R D' L' D2 L", "R D' L' D2 L'", "R D' R' B2 R", "R D' R' B2 R'", "R U L U2 L'", "R U R B2 R", "R U R B2 R'", "R U' L' U2 L", "R U' L' U2 L'", "R U' R' F2 R", "R U' R' F2 R'"],
+  ["R U' R U L", "R D R' D' L", "R D R' D' L'", "R D' R D L", "R D' R D L'", "R U R' U' L", "R U R' U' L'", "R U' R U L'"],
+  ["R U2 B2 U L", "R D2 B2 D' L", "R D2 B2 D' L'", "R D2 B2 U' R", "R D2 B2 U' R'", "R D2 F2 D L", "R D2 F2 D L'", "R D2 F2 U R", "R D2 F2 U R'", "R U2 B2 D R", "R U2 B2 D R'", "R U2 B2 U L'", "R U2 F2 D' R", "R U2 F2 D' R'", "R U2 F2 U' L", "R U2 F2 U' L'"],
+  ["R U2 F2 U L", "R D2 B2 D L", "R D2 B2 D L'", "R D2 B2 U R", "R D2 B2 U R'", "R D2 F2 D' L", "R D2 F2 D' L'", "R D2 F2 U' R", "R D2 F2 U' R'", "R U2 B2 D' R", "R U2 B2 D' R'", "R U2 B2 U' L", "R U2 B2 U' L'", "R U2 F2 D R", "R U2 F2 D R'", "R U2 F2 U L'"],
+  ["R U2 R U L", "R D2 L U R", "R D2 L U R'", "R D2 L' U' R", "R D2 L' U' R'", "R D2 R D L", "R D2 R D L'", "R D2 R' D' L", "R D2 R' D' L'", "R U2 L D R", "R U2 L D R'", "R U2 L' D' R", "R U2 L' D' R'", "R U2 R U L'", "R U2 R' U' L", "R U2 R' U' L'"],
+  ["R D L U R", "R D L U R'", "R D' L' U' R", "R D' L' U' R'", "R U L D R", "R U L D R'", "R U' L' D' R", "R U' L' D' R'"],
+  ["R D L2 U' L", "R D L2 U' L'", "R D' L2 U L", "R D' L2 U L'", "R U L2 D' L", "R U L2 D' L'", "R U' L2 D L", "R U' L2 D L'"],
+  ["R D R2 U' L", "R D R2 U' L'", "R D' R2 U L", "R D' R2 U L'", "R U R2 D' L", "R U R2 D' L'", "R U' R2 D L", "R U' R2 D L'"],
+  ["R U L2 U' L", "R D L2 D' L", "R D L2 D' L'", "R D' L2 D L", "R D' L2 D L'", "R U L2 U' L'", "R U' L2 U L", "R U' L2 U L'"],
+  ["R U R2 U' L", "R D R2 D' L", "R D R2 D' L'", "R D' R2 D L", "R D' R2 D L'", "R U R2 U' L'", "R U' R2 U L", "R U' R2 U L'"],
+  ["R B2 U2 F2 R", "R B2 D2 B2 L", "R B2 D2 B2 L'", "R B2 D2 F2 R", "R B2 D2 F2 R'", "R B2 U2 B2 L", "R B2 U2 B2 L'", "R B2 U2 F2 R'", "R D2 B2 D2 L", "R D2 B2 D2 L'", "R D2 B2 U2 R", "R D2 B2 U2 R'", "R D2 F2 D2 L", "R D2 F2 D2 L'", "R D2 F2 U2 R", "R D2 F2 U2 R'", "R F2 D2 B2 R", "R F2 D2 B2 R'", "R F2 D2 F2 L", "R F2 D2 F2 L'", "R F2 U2 B2 R", "R F2 U2 B2 R'", "R F2 U2 F2 L", "R F2 U2 F2 L'", "R U2 B2 D2 R", "R U2 B2 D2 R'", "R U2 B2 U2 L", "R U2 B2 U2 L'", "R U2 F2 D2 R", "R U2 F2 D2 R'", "R U2 F2 U2 L", "R U2 F2 U2 L'"],
+  ["R D L U' R", "R D L U' R'", "R D L' U R", "R D L' U R'", "R D' L U' R", "R D' L U' R'", "R D' L' U R", "R D' L' U R'", "R U L D' R", "R U L D' R'", "R U L' D R", "R U L' D R'", "R U' L D' R", "R U' L D' R'", "R U' L' D R", "R U' L' D R'"],
+  ["R D' L U R", "R D L' U' R", "R D L' U' R'", "R D' L U R'", "R U L' D' R", "R U L' D' R'", "R U' L D R", "R U' L D R'"],
+  ["R L U D R", "R L U D L", "R L U D L'", "R L U D R'", "R L U' D' L", "R L U' D' L'", "R L U' D' R", "R L U' D' R'", "R L' U D L", "R L' U D L'", "R L' U D R", "R L' U D R'", "R L' U' D' L", "R L' U' D' L'", "R L' U' D' R", "R L' U' D' R'"],
+  ["R L U D' R", "R L U D' L", "R L U D' L'", "R L U D' R'", "R L U' D L", "R L U' D L'", "R L U' D R", "R L U' D R'", "R L' U D' L", "R L' U D' L'", "R L' U D' R", "R L' U D' R'", "R L' U' D L", "R L' U' D L'", "R L' U' D R", "R L' U' D R'"]
 ];
+// the table before 2026-12-13 (16 groups): saved on/off lists of that length are read
+// through it
+const OLD_TRIGGERS = ['R', 'R L', 'R U R', "R U' R", 'R U2 R', 'R U L', "R U' L", 'R U2 L', 'R U2 F2 R',
+                      'R U2 D L', 'R L U R L', "R U F2 D' L", "R U L' U' R", "R U' R' U' R", "R F2 U' R", "F D B2 D' F"];
 // Expand every trigger over the 48 cube symmetries so the tail of a solution can be
 // matched directly, instead of guessing the trigger length.
 const VEC = {U:[0,1,0], D:[0,-1,0], R:[1,0,0], L:[-1,0,0], F:[0,0,1], B:[0,0,-1]};
@@ -3837,6 +4023,13 @@ const TRIGGER_DRM = TRIGGERS.map(g => {
   return m.c + 'c' + m.e + 'e';
 });
 const TRIGGER_LABEL = TRIGGERS.map(g => g[0]);
+const TRIGGER_N = TRIGGERS.map(g => g[0].split(' ').length);
+// the settings group triggers of the same length and DRM
+const TRIGGER_ROWS = (() => { const rows = [], at = {};
+  TRIGGERS.forEach((g, i) => { const k = TRIGGER_N[i] + ':' + TRIGGER_DRM[i];
+    if(!(k in at)){ at[k] = rows.length; rows.push({ n: TRIGGER_N[i], drm: TRIGGER_DRM[i], idx: [] }); }
+    rows[at[k]].idx.push(i); });
+  return rows; })();
 
 // Expansion is cached per enabled-set so toggling triggers stays cheap.
 const SET_CACHE = {};
@@ -3880,6 +4073,14 @@ function triggerSet(enabled){
   return set;
 }
 const TRIGGER_SET = triggerSet(null);
+// an on/off list saved for the old 16-group table: each old group switches the trigger
+// that now holds it (several old groups can fall into one)
+function migrateTrg(old){
+  if(!Array.isArray(old) || old.length !== OLD_TRIGGERS.length) return old;
+  const map = triggerGroups(null), out = TRIGGERS.map(() => false);
+  OLD_TRIGGERS.forEach((t, i) => { if(!old[i]) return; const g = map.get(t); if(g) for(const x of g) out[x] = true; });
+  return out;
+}
 const TRIGGER_LEN = [...new Set(TRIGGERS.flat().map(t => t.split(' ').length))]
   .sort((a, b) => b - a);
 
@@ -7611,7 +7812,7 @@ function run(scramble, opts){
 
 
   const G = typeof self!=='undefined' ? self : (typeof window!=='undefined' ? window : null);
-  if(G) G.__DRCORE={eoCount:(scr,o)=>eoCount(C.applySeq(C.initState(),C.parseScramble(scr)),o),facelets:t=>C.faceletsOf(C.parseScramble(t)),frOf,FRS,randomScramble,randomState,armPairs,armSwitchOK,sub7Of,SUB7,ARM_RULES,run,fmt,AX,GOALS,WA_GROUPS,verbalise,feFinish,xsRead,XS_FE_TRIGGERS,XS_FE_CLASS,XS_DEF,LIMITS,TRIGGER_LABEL,TRIGGER_DRM,EOFREE,eofreeTail,eomLabel,
+  if(G) G.__DRCORE={eoCount:(scr,o)=>eoCount(C.applySeq(C.initState(),C.parseScramble(scr)),o),facelets:t=>C.faceletsOf(C.parseScramble(t)),frOf,FRS,randomScramble,randomState,armPairs,armSwitchOK,sub7Of,SUB7,ARM_RULES,run,fmt,AX,GOALS,WA_GROUPS,verbalise,feFinish,xsRead,XS_FE_TRIGGERS,XS_FE_CLASS,XS_DEF,LIMITS,TRIGGER_LABEL,TRIGGER_DRM,TRIGGER_N,TRIGGER_ROWS,OLD_TRIGGERS,migrateTrg,EOFREE,eofreeTail,eomLabel,
     SUBSETS,SUB_EDGES,SUB_DEF,SUB_MAX,subLimit,subCeil,pseudoRoute,zcRead,drKinds,psKinds,prefixKey,spanKeep,fePool,feStill,FX_DEF,buildCDist,zcPool,zcFinish,ZX_DEF,rowFinish,
     // the finish tables the page itself reads the DR rows with (about a second to build)
     warmFinish:()=>{ try{ S.htrFinish(S.toDomino(C.initState(), 0)); }catch(e){} },
@@ -8223,6 +8424,12 @@ const CSS = `
   .opener .cnt{color:var(--mut);font-family:var(--mono);font-size:.76rem}
   .opener .cnt .cnt-s{font-family:"IBM Plex Sans",system-ui,sans-serif;font-size:.8rem}
   .opener .chev{margin-left:auto;color:var(--dim)}
+  .opener .chev.dn{transform:rotate(90deg)}
+  .trows h4{font-size:.8rem;font-weight:600;color:var(--mut);margin:.9rem 0 .35rem}
+  .trows > div:first-child h4{margin-top:0}
+  .trows .opener-sw{margin-top:.3rem}
+  .trows .opener .mv{font-family:var(--mono)}
+  .trg-in{margin:.4rem 0 .5rem 1rem;grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
 
   .fam{border-top:1px solid var(--line);padding:.75rem 0 .2rem;--c:var(--dr)}
   .fam:first-of-type{border-top:0}
@@ -8468,6 +8675,48 @@ function stageOf(lab){
   if(/^(AR|JZP)\b(?!-)/.test(lab)) return 'rzp';
   return 'dr';
 }
+// The trigger settings: one row per length and DRM with a switch for all of its triggers;
+// pressing the row opens its triggers, each with its own on/off.  dis(i): a trigger this
+// use cannot take (shown, not switchable)
+function TrgRows({ trg, set, dis }){
+  const A = typeof window !== 'undefined' ? window.__DRCORE : null;
+  const [open, setOpen] = useState({});
+  if(!A || !A.TRIGGER_ROWS) return null;
+  const rows = A.TRIGGER_ROWS, L = A.TRIGGER_LABEL;
+  const ns = [...new Set(rows.map(r => r.n))];
+  return (
+    <div className="trows">
+      {ns.map(n => (
+        <div key={n}>
+          <h4>{n} move{n > 1 ? 's' : ''}</h4>
+          {rows.filter(r => r.n === n).map(r => {
+            const k = n + ':' + r.drm, ok = r.idx.filter(i => !dis || !dis(i));
+            const on = ok.filter(i => trg[i]).length;
+            return (
+              <div key={k} className={ok.length ? '' : 'dis'}>
+                <div className={'opener-sw' + (on ? '' : ' off')}>
+                  <button type="button" className="opener" aria-expanded={!!open[k]}
+                          onClick={() => setOpen(o => ({ ...o, [k]: !o[k] }))}>
+                    <span className="mv">{r.drm}</span>
+                    <span className="cnt">{on}/{ok.length}</span>
+                    <span className={'chev' + (open[k] ? ' dn' : '')}>{'\u203a'}</span>
+                  </button>
+                  <Switch on={ok.length > 0 && on === ok.length} label={n + ' moves ' + r.drm}
+                          onChange={v => { const a = [...trg]; for(const i of ok) a[i] = v; set(a); }}/>
+                </div>
+                {open[k] && (
+                  <div className="trg trg-in">
+                    {r.idx.map(i => (
+                      <button type="button" key={i} className={'chip' + (trg[i] ? ' on' : '')} aria-pressed={!!trg[i]}
+                              disabled={!!(dis && dis(i))}
+                              onClick={() => { const a = [...trg]; a[i] = !a[i]; set(a); }}>
+                        <span className="mv">{L[i]}</span>
+                      </button>))}
+                  </div>)}
+              </div>); })}
+        </div>))}
+    </div>);
+}
 function Switch({ on, onChange, label }){
   return (
     <button type="button" role="switch" aria-checked={!!on} aria-label={label}
@@ -8695,6 +8944,16 @@ const Car = ({ open }) => (
 // The RZP settings of one way into a route (each first step has its own).
 const RZP_DEF = { on: true, step: true, max: 5, s: 1, niss: false, before: true, by: 'all', byLen: 3, byN: 50 };
 // trgDef: the default trigger set (each way in keeps its own; null = the default)
+const TRG_DEF_SET = new Set(['R', 'R L', 'R U R', 'R U2 R', 'R U L', 'R U2 L', 'R U2 F2 R']);
+// a saved on/off list of triggers: one for the old 16-group table is read through it; one
+// of any other wrong length is dropped (null: the default)
+function fixTrg(a){
+  const A = typeof window !== 'undefined' ? window.__DRCORE : null;
+  if(!Array.isArray(a) || !A) return a;
+  if(a.length === A.TRIGGER_LABEL.length) return a;
+  if(a.length === A.OLD_TRIGGERS.length) return A.migrateTrg(a);
+  return null;
+}
 function useRzp(d = RZP_DEF, trgDef = null){
   const [on, setOn] = useState(d.on), [step, setStep] = useState(d.step);
   const [max, setMax] = useState(d.max), [s, setS] = useState(d.s), [niss, setNiss] = useState(d.niss);
@@ -8710,7 +8969,7 @@ function useRzp(d = RZP_DEF, trgDef = null){
            load(v){ if(!v) return; if('on' in v) setOn(v.on); if('step' in v) setStep(v.step); if('max' in v) setMax(v.max);
                     if('s' in v) setS(v.s); if('niss' in v) setNiss(v.niss); if('before' in v) setBefore(v.before);
                     if('by' in v) setBy(v.by); if('byLen' in v) setByLen(v.byLen); if('byN' in v) setByN(v.byN);
-                    if('trg' in v) setTrg(v.trg); },
+                    if('trg' in v) setTrg(fixTrg(v.trg)); },
            plain(){ return { rzpOn: on, rzpStep: step, rzp: max, rzpS: s, rzpNiss: niss, rzpBefore: before,
                              rzpBeforeBy: by, rzpBeforeLen: byLen, rzpBeforeN: byN, trg: trgE }; } };
 }
@@ -9312,9 +9571,9 @@ export default function DRFinderPlus(){
     return o; }, [armThrE]);
   // a custom-rule chip being dragged: its key, where it started, how far it has moved, the row under it
   const [armDrag,setArmDrag]=useState(null);
-  // default trigger set: every group up to and including 'R U2 F2 R'
-  const TRG_DEF = () => { const i = TRG.indexOf('R U2 F2 R');
-    return TRG.map((_,k)=> i<0 ? true : k<=i); };
+  // default trigger set: the ones that were on by default before (R, R L, R U R, R U2 R,
+  // R U L, R U2 L, R U2 F2 R)
+  const TRG_DEF = () => TRG.map(t => TRG_DEF_SET.has(t));
   const [trg,setTrg]=useState(TRG_DEF);
   const [openTrg,setOpenTrg]=useState(false), [openNiss,setOpenNiss]=useState(null);
   const [copied,setCopied]=useState(false);
@@ -9629,7 +9888,10 @@ export default function DRFinderPlus(){
   const loadSnap = v => { if(!v || typeof v !== 'object') return;
     // a custom rule kept before the thresholds (a list of keys): read as thresholds
     if(Array.isArray(v.armSet) && !v.armThr && v.armSet.length){ const S = new Set(v.armSet); v = { ...v, armThr: thrOf(k => S.has(k)) }; }
-    for(const [k, [, set]] of Object.entries(SV)) if(k in v && v[k] !== undefined) set(v[k]);
+    for(const [k, [, set]] of Object.entries(SV)) if(k in v && v[k] !== undefined){
+      if(k === 'trg'){ const t = fixTrg(v[k]); set(t || TRG_DEF()); }
+      else if(k === 'xsTrg') set(fixTrg(v[k]));
+      else set(v[k]); }
     for(const [k, h] of Object.entries(SH)) if(v['h_' + k]) h.load(v['h_' + k]); };
   const snapJ = JSON.stringify(snapNow());
   const loadedRef = useRef(false);
@@ -11113,13 +11375,7 @@ export default function DRFinderPlus(){
           </div>
           <div className="modal-body pref">
             <h3>DR triggers</h3>
-            <div className="trg">
-              {TRG.map((t,i)=>(
-                <button type="button" key={i} className={'chip'+(xsTrgE[i]?' on':'')} aria-pressed={!!xsTrgE[i]}
-                      onClick={()=>{const a=[...xsTrgE];a[i]=!a[i];setXsTrg(a);}}>
-                  <span className="mv">{t}</span><span className="k">{TRGDRM[i]}</span>
-                </button>))}
-            </div>
+            <TrgRows trg={xsTrgE} set={setXsTrg}/>
             <h3>{nmT('DR-Xs triggers')}</h3>
             <div className="trg">
               {A && A.XS_FE_TRIGGERS.map((t,i)=>(
@@ -11536,14 +11792,7 @@ export default function DRFinderPlus(){
             <button type="button" className="mclose" aria-label="Close" onClick={()=>setOpenTrg(false)}>&times;</button>
           </div>
           <div className="modal-body">
-            <div className="trg">
-              {TRG.map((t,i)=>(
-                <button type="button" key={i} className={'chip'+(tD.trg[i]?' on':'')} aria-pressed={!!tD.trg[i]}
-                      disabled={tD.ps && !PS_CLS.includes(TRGDRM[i])}
-                      onClick={()=>{const a=[...tD.trg];a[i]=!a[i];tD.set(a);}}>
-                  <span className="mv">{t}</span><span className="k">{TRGDRM[i]}</span>
-                </button>))}
-            </div>
+            <TrgRows trg={tD.trg} set={tD.set} dis={tD.ps ? (i => !PS_CLS.includes(TRGDRM[i])) : null}/>
           </div>
         </div>
       </div>)}
