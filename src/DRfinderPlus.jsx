@@ -8706,11 +8706,11 @@ function TrgRows({ trg, set, dis }){
                 <div className={'opener-sw' + (on ? '' : ' off')}>
                   <button type="button" className="opener" aria-expanded={!!open[k]}
                           onClick={() => setOpen(o => ({ ...o, [k]: !o[k] }))}>
-                    <span className="mv">{r.drm}</span>
+                    <span className="mv">{drmT(r.drm)}</span>
                     <span className="cnt">{on}/{ok.length}</span>
                     <span className={'chev' + (open[k] ? ' dn' : '')}>{'\u203a'}</span>
                   </button>
-                  <Switch on={ok.length > 0 && on === ok.length} label={n + ' moves ' + r.drm}
+                  <Switch on={ok.length > 0 && on === ok.length} label={n + ' moves ' + drmT(r.drm)}
                           onChange={v => { const a = [...trg]; for(const i of ok) a[i] = v; set(a); }}/>
                 </div>
                 {open[k] && (
@@ -8741,9 +8741,16 @@ const NAME_OPTS = {
   ps: ['pseudo DR', 'DR-RLUD', 'DR-2s 8fe'],
   ar: ['AR', 'JZP'],
 };
-let NAMES = { xs: 'DR-Xs', ps: 'pseudo DR', ar: 'AR' };
+let NAMES = { xs: 'DR-Xs', ps: 'pseudo DR', ar: 'AR', drm: 'ce' };
+// a DRM (and ARM) written corners first (4c4e) or edges first (4e4c); HTR subsets such as
+// 2c3,4e are not of this form and stay as they are
+function drmT(t){
+  if(typeof t !== 'string' || NAMES.drm !== 'ec') return t;
+  return t.replace(/(^|[^\w,])(\d+)c(\d+)e(?![\w])/g, '$1$3e$2c');
+}
 function nmT(t){
   if(typeof t !== 'string') return t;
+  t = drmT(t);
   if(NAMES.xs !== 'DR-Xs') t = t.replace(/DR-Xs/g, NAMES.xs);
   if(NAMES.ps !== 'pseudo DR') t = t.replace(/[Pp]seudo DR/g, NAMES.ps);
   // the AR route and stage (not ARM, nor the AR-2c1e classes of ARM + pairs)
@@ -9122,7 +9129,7 @@ function Opener({ label, count, onClick, sw }){
 // General settings: how a recon is written, how the page looks, how much DR-Xs finishing
 // a search does.  Kept in the browser between visits.
 const PREF_VER = 6;
-const PREF_DEF = { ver: PREF_VER, scrLine:false, nameXs:'DR-Xs', namePs:'pseudo DR', nameAr:'AR', helpOn:true, helpLang:'en', limPlus:false, askRe:true, efDeep:false, mark:'//', count:'both', paren:true, htrLine:true, fixName:false, empty:'.', zeroF:false,
+const PREF_DEF = { ver: PREF_VER, scrLine:false, nameXs:'DR-Xs', namePs:'pseudo DR', nameAr:'AR', drmOrder:'ce', helpOn:true, helpLang:'en', limPlus:false, askRe:true, efDeep:false, mark:'//', count:'both', paren:true, htrLine:true, fixName:false, empty:'.', zeroF:false,
                    finLab:'finish', rzpLab:'rzp', shLab:'xs', drNoE:false, lower:false, cancelN:false, markSp:true,
                    famSub:true, famCF:false, xsStyle:'name',
                    axEO:'off', axWA:'off', ax08:'off', axSEO:'off', axSH:'off', axEOM:'off', seoSlice:true, shAxW:'both',
@@ -9138,7 +9145,7 @@ const PREF_PAGES = [['Names', 'Other names for DR-Xs, pseudo DR, Slice EO and mi
                     ['Display', 'Theme and sizes, Best solutions, (?) notes, cube net'],
                     ['Search', 'Step limits +1, asking to search again after a change']];
 const PREF_KEYS = {
-  Names: ['nameXs', 'namePs', 'nameAr', 'seoName', 'misName'],
+  Names: ['nameXs', 'namePs', 'nameAr', 'drmOrder', 'seoName', 'misName'],
   Recon: ['mark', 'markSp', 'comma', 'lower', 'count', 'paren', 'cancelN', 'empty', 'rzpOwn', 'rzpComma', 'rzpLab', 'htrLine',
           'finLab', 'axEO', 'axWA', 'ax08', 'axSEO', 'axSH', 'axEOM', 'seoSlice', 'shAxW', 'seoXsYd', 'shLab', 'zeroF', 'drWord', 'drAx', 'drNoE', 'fixName', 'famSub',
           'famCF', 'xsStyle', 'scrLine', 'align', 'full', 'fullCount'],
@@ -9683,7 +9690,7 @@ export default function DRFinderPlus(){
   // the family names chosen in Settings, for nmT (set on every render, before the children)
   NAMES = { xs: NAME_OPTS.xs.includes(pref.nameXs) ? pref.nameXs : 'DR-Xs',
             ps: NAME_OPTS.ps.includes(pref.namePs) ? pref.namePs : 'pseudo DR',
-            ar: NAME_OPTS.ar.includes(pref.nameAr) ? pref.nameAr : 'AR' };
+            ar: NAME_OPTS.ar.includes(pref.nameAr) ? pref.nameAr : 'AR', drm: pref.drmOrder === 'ec' ? 'ec' : 'ce' };
   HELP_CFG = { on: pref.helpOn !== false, lang: pref.helpLang === 'ja' ? 'ja' : 'en' };
   LIM_PLUS = pref.limPlus ? 1 : 0;
   const P1 = LIM_PLUS;
@@ -11206,6 +11213,11 @@ export default function DRFinderPlus(){
                 <Seg small raw value={NAMES.ar} onChange={v=>setPref({ nameAr: v })}
                      options={NAME_OPTS.ar.map(n => [n, n])}/></div>
             </PSec>
+            <PSec title="DRM">
+              <div className="prow col"><span>Corners and edges</span>
+                <Seg small raw value={pref.drmOrder === 'ec' ? 'ec' : 'ce'} onChange={v=>setPref({ drmOrder: v })}
+                     options={[['ce','4c4e (XcYe)'],['ec','4e4c (YeXc)']]}/></div>
+            </PSec>
             <PSec title="Slice EO">
               <div className="prow col"><span>Slice EO</span>
                 <Seg small raw value={pref.seoName} onChange={v=>setPref({ seoName: v })}
@@ -11389,7 +11401,7 @@ export default function DRFinderPlus(){
               {A && A.XS_FE_TRIGGERS.map((t,i)=>(
                 <button type="button" key={i} className={'chip'+(xsFeE[i]?' on':'')} aria-pressed={!!xsFeE[i]}
                       onClick={()=>{const a=[...xsFeE];a[i]=!a[i];setXsFeTrg(a);}}>
-                  <span className="mv">{t}</span><span className="k">{A.XS_FE_CLASS[i]}</span>
+                  <span className="mv">{t}</span><span className="k">{drmT(A.XS_FE_CLASS[i])}</span>
                 </button>))}
             </div>
           </div>
@@ -11469,7 +11481,7 @@ export default function DRFinderPlus(){
               // the classes of the selected DR triggers, in the order of the trigger list
               const classes = [...new Set(TRGDRM.filter((c, i) => trg[i]))];
               const cls = classes.includes(armCls) ? armCls : classes[0];
-              const arName = k => 'AR-' + k[0] + 'c' + k[1] + 'e';
+              const arName = k => drmT('AR-' + k[0] + 'c' + k[1] + 'e');
               // every (ARM, pairs) of this class that can occur, with its sub-7 rate
               const cells = A ? [...A.SUB7].filter(([k]) => k.startsWith(cls + '|'))
                 .map(([k, v]) => { const [, arm, pr] = k.split('|'); return { arm, p: +pr, v }; }) : [];
@@ -11508,7 +11520,7 @@ export default function DRFinderPlus(){
               return (<div className={armSw ? '' : 'dimmed'}>
                 <h3 className="arm-h">Switch rule {armMode === 'sub7' ? 'at sub-7 \u2265 ' + armPct + '%' : custom ? '(custom: drag an ARM to the fewest pairs it switches at)' : 'by the table'}</h3>
                 {classes.length > 1 && <Seg small raw value={cls} onChange={setArmCls}
-                                            options={classes.map(c => [c, 'DR-' + c])}/>}
+                                            options={classes.map(c => [c, drmT('DR-' + c)])}/>}
                 {custom ? (
                 <table className="arm-t">
                   <thead><tr><th>pairs</th><th>switches at this many pairs or more</th></tr></thead>
