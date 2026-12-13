@@ -8684,14 +8684,17 @@ function stageOf(lab){
   if(/^(AR|JZP)\b(?!-)/.test(lab)) return 'rzp';
   return 'dr';
 }
-// The trigger settings: one row per length and DRM with a switch for all of its triggers;
-// pressing the row opens its triggers, each with its own on/off.  dis(i): a trigger this
-// use cannot take (shown, not switchable)
-function TrgRows({ trg, set, dis }){
-  const A = typeof window !== 'undefined' ? window.__DRCORE : null;
+// Trigger settings: one row per length and DRM with a switch for all of its triggers;
+// pressing the row opens its triggers, each with its own on/off.  items[i]: { label, drm,
+// n, k? } (k: a note on the chip); dis(i): one this use cannot take (shown, not switchable)
+function GroupRows({ items, trg, set, dis }){
   const [open, setOpen] = useState({});
-  if(!A || !A.TRIGGER_ROWS) return null;
-  const rows = A.TRIGGER_ROWS, L = A.TRIGGER_LABEL;
+  const rows = [], at = {};
+  items.forEach((it, i) => { const k = it.n + ':' + it.drm;
+    if(!(k in at)){ at[k] = rows.length; rows.push({ n: it.n, drm: it.drm, idx: [] }); }
+    rows[at[k]].idx.push(i); });
+  const num = d => (d.match(/\d+/g) || [0, 0]).map(Number);
+  rows.sort((u, v) => u.n - v.n || num(u.drm)[0] - num(v.drm)[0] || num(u.drm)[1] - num(v.drm)[1]);
   const ns = [...new Set(rows.map(r => r.n))];
   return (
     <div className="trows">
@@ -8719,13 +8722,22 @@ function TrgRows({ trg, set, dis }){
                       <button type="button" key={i} className={'chip' + (trg[i] ? ' on' : '')} aria-pressed={!!trg[i]}
                               disabled={!!(dis && dis(i))}
                               onClick={() => { const a = [...trg]; a[i] = !a[i]; set(a); }}>
-                        <span className="mv">{L[i]}</span>
+                        <span className="mv">{items[i].label}</span>
+                        {items[i].k && <span className="k">{drmT(items[i].k)}</span>}
                       </button>))}
                   </div>)}
               </div>); })}
         </div>))}
     </div>);
 }
+// the DR trigger table (the engine's 181 triggers)
+function TrgRows({ trg, set, dis }){
+  const A = typeof window !== 'undefined' ? window.__DRCORE : null;
+  if(!A || !A.TRIGGER_ROWS) return null;
+  const items = A.TRIGGER_LABEL.map((l, i) => ({ label: l, drm: A.TRIGGER_DRM[i], n: A.TRIGGER_N[i] }));
+  return <GroupRows items={items} trg={trg} set={set} dis={dis}/>;
+}
+const nMoves = t => t.trim().split(/\s+/).length;
 function Switch({ on, onChange, label }){
   return (
     <button type="button" role="switch" aria-checked={!!on} aria-label={label}
@@ -11397,13 +11409,8 @@ export default function DRFinderPlus(){
             <h3>DR triggers</h3>
             <TrgRows trg={xsTrgE} set={setXsTrg}/>
             <h3>{nmT('DR-Xs triggers')}</h3>
-            <div className="trg">
-              {A && A.XS_FE_TRIGGERS.map((t,i)=>(
-                <button type="button" key={i} className={'chip'+(xsFeE[i]?' on':'')} aria-pressed={!!xsFeE[i]}
-                      onClick={()=>{const a=[...xsFeE];a[i]=!a[i];setXsFeTrg(a);}}>
-                  <span className="mv">{t}</span><span className="k">{drmT(A.XS_FE_CLASS[i])}</span>
-                </button>))}
-            </div>
+            {A && <GroupRows trg={xsFeE} set={setXsFeTrg}
+                       items={A.XS_FE_TRIGGERS.map((t, i) => ({ label: t, drm: A.XS_FE_CLASS[i], n: nMoves(t) }))}/>}
           </div>
         </div>
       </div>)}
@@ -11739,14 +11746,8 @@ export default function DRFinderPlus(){
             <button type="button" className="mclose" aria-label="Close" onClick={()=>setOpenEF(false)}>&times;</button>
           </div>
           <div className="modal-body">
-            <div className="trg">
-              {EF.map((r,i)=>(
-                <button type="button" key={i} className={'chip'+(efTrg[i]?' on':'')} aria-pressed={!!efTrg[i]}
-                      onClick={()=>{const a=[...efTrg];a[i]=!a[i];setEfTrg(a);}}>
-                  <span className="mv">{r.t[0]}</span>
-                  <span className="k">{r.rzp}</span>
-                </button>))}
-            </div>
+            <GroupRows trg={efTrg} set={setEfTrg}
+                       items={EF.map(r => ({ label: r.t.join(', '), drm: r.rzp.split(' ')[0], n: Math.min(...r.t.map(nMoves)), k: r.rzp }))}/>
           </div>
         </div>
       </div>)}
@@ -11767,13 +11768,8 @@ export default function DRFinderPlus(){
             <button type="button" className="mclose" aria-label="Close" onClick={()=>setOpenWaT(false)}>&times;</button>
           </div>
           <div className="modal-body">
-            <div className="trg">
-              {WAG.map((g,i)=>(
-                <button type="button" key={i} className={'chip'+(waTrg[i]?' on':'')} aria-pressed={!!waTrg[i]}
-                      onClick={()=>{const a=[...waTrg];a[i]=!a[i];setWaTrg(a);}}>
-                  <span className="mv">{g.t}</span><span className="k">{g.rzp}</span>
-                </button>))}
-            </div>
+            <GroupRows trg={waTrg} set={setWaTrg}
+                       items={WAG.map(g => ({ label: g.t, drm: g.rzp.replace(/^DR-/, '').split(' ')[0], n: nMoves(g.t), k: g.rzp.replace(/^DR-/, '') }))}/>
           </div>
         </div>
       </div>)}
