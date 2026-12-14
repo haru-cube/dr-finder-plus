@@ -8620,6 +8620,16 @@ const CSS = `
     font-family:var(--mono);font-size:.78rem;border-radius:5px;border:1px solid var(--line);
     background:var(--sunk);color:var(--txt)}
   .subrow input::placeholder{color:var(--dim)}
+  .lrows .opener-sw{margin-top:.3rem}
+  .lrows .opener .mv{font-family:var(--mono)}
+  .lrows input{width:4rem;padding:.22rem .1rem;text-align:center;flex:none;
+    font-family:var(--mono);font-size:.78rem;border-radius:5px;border:1px solid var(--line);
+    background:var(--sunk);color:var(--txt)}
+  .lrows input::placeholder{color:var(--dim)}
+  .lsub{margin:.3rem 0 .4rem 1rem;display:flex;flex-direction:column;gap:.25rem}
+  .lsub .lone{display:flex;align-items:center;gap:.6rem}
+  .lsub .lone span{flex:1;font-family:var(--mono);font-size:.82rem}
+  .lrows.dimmed{opacity:.4}
 
   @media (max-width:1000px){
     .wrap:not(.side) .main{grid-template-columns:minmax(0,1fr)}
@@ -8738,6 +8748,15 @@ function TrgRows({ trg, set, dis }){
   return <GroupRows items={items} trg={trg} set={set} dis={dis}/>;
 }
 const nMoves = t => t.trim().split(/\s+/).length;
+// a number box that can be cleared while typing; a whole number is handed on as it is typed
+function NumIn({ value, placeholder, onCommit, min, max, label }){
+  const [t, setT] = useState(value == null ? '' : String(value));
+  useEffect(() => { setT(value == null ? '' : String(value)); }, [value]);
+  return <input type="number" min={min} max={max} aria-label={label} value={t} placeholder={placeholder}
+                onChange={ev => { const v = ev.target.value; setT(v);
+                  if(v !== '' && Number.isInteger(+v)) onCommit(+v); }}
+                onBlur={() => setT(value == null ? '' : String(value))}/>;
+}
 function Switch({ on, onChange, label }){
   return (
     <button type="button" role="switch" aria-checked={!!on} aria-label={label}
@@ -9785,6 +9804,17 @@ export default function DRFinderPlus(){
   const SUB_ROWS = [['0c0'],['4a1'],['4a2'],['4b2'],['0c3'],['4a3','4b3'],['2c3'],
                     ['0c4'],['4a4','4b4'],['2c4'],['4b5'],['2c5']].filter(ks => ks.every(k => SUBS.includes(k)));
   const SUB_ORD = ['0c0','4a1','4a2','4b2','0c3','4a3','4b3','2c3','0c4','4a4','4b4','2c4','4b5','2c5'];
+  // the subset limits by row, as the QT limits: 0c0 and 4a1 split by their lower-bound qt
+  // (0c0,0e / 0c0,2e-8e, 4a1,4e / 4a1,0e,2e); each row opens one line per bad-edge count.
+  // The corner subsets 4a/4b have 0, 2 or 4 bad edges, 0c/2c 0 to 8.
+  const SUB_GROUPS = (() => { const E4 = [0, 2, 4], E8 = [0, 2, 4, 6, 8];
+    const g = (k, label, subs, e) => ({ k, label, subs, e });
+    const one = ks => g(ks.join('/'), ks.join('/'), ks, ks[0][0] === '4' ? E4 : E8);
+    return [g('0c0,0e', '0c0,0e', ['0c0'], [0]), g('0c0,2-8e', '0c0,2e\u20138e', ['0c0'], [2, 4, 6, 8]),
+            g('4a1,4e', '4a1,4e', ['4a1'], [4]), g('4a1,0-2e', '4a1,0e,2e', ['4a1'], [0, 2]),
+            ...[['4a2'],['4b2'],['0c3'],['4a3','4b3'],['2c3'],['0c4'],['4a4','4b4'],['2c4'],['4b5'],['2c5']].map(one)]
+      .filter(x => x.subs.every(n => SUBS.includes(n))); })();
+  const [openSubG,setOpenSubG]=useState({});
   const [dview,setDview]=useState(null);             // DR details: null, 'sub' or 'qt'
   const subCount = !subOn ? 'off' : SUBS.length ? (() => { const vs = SUBS.map(n=>A.subCeil(subLim,n));
                                                   return Math.min(...vs)+'–'+Math.max(...vs); })() : '—';
@@ -11577,25 +11607,36 @@ export default function DRFinderPlus(){
             </>}
             {dview === 'sub' && <>
             <div className="dsec-hd"><span>on</span><Switch on={subOn} onChange={setSubOn} label="HTR subset limits"/></div>
-            <div className={'subgrid' + (subOn ? '' : ' dimmed')}>
-              <div className="subrow hd">
-                <span>subset</span><span>all</span>
-                {SUB_E.map(e=>(<span key={e}>{e}e</span>))}
-              </div>
-              {SUB_ROWS.map(ks=>{ const n = ks[0];
-                const put = (k0, v) => setSubLim(o=>{ const q={...o};
-                  for(const m of ks){ const k = m + k0; if(v==null) delete q[k]; else q[k]=v; } return q; });
+            <div className={'lrows' + (subOn ? '' : ' dimmed')}>
+              {SUB_GROUPS.map(gr=>{
+                const vals = gr.subs.flatMap(n => gr.e.map(e => A.subLimit(subLim, n, e)));
+                const lo = Math.min(...vals), hi = Math.max(...vals);
+                const put = (es, v) => { if(!Number.isFinite(v)) return; setSubLim(o=>{ const q={...o};
+                  for(const n of gr.subs) for(const e of es) q[n + ',' + e + 'e'] = v; return q; }); };
+                const multi = gr.e.length > 1, open = !!openSubG[gr.k];
                 return (
-                <div className="subrow" key={n}>
-                  <span className="sname">{ks.join('/')}</span>
-                  <input type="number" min={4} max={A.SUB_MAX} value={subLim[n] ?? ''}
-                         onChange={ev=>put('', ev.target.value === '' ? null : +ev.target.value)}/>
-                  {SUB_E.map(e=>{
-                    const k = n + ',' + e + 'e';
-                    return (<input key={e} type="number" min={4} max={A.SUB_MAX}
-                      placeholder={String(subLim[n] ?? '')} value={subLim[k] ?? ''}
-                      onChange={ev=>put(',' + e + 'e', ev.target.value === '' ? null : +ev.target.value)}/>);
-                  })}
+                <div key={gr.k}>
+                  <div className="opener-sw">
+                    <button type="button" className="opener" aria-expanded={multi ? open : undefined} disabled={!multi}
+                            onClick={()=>setOpenSubG(o=>({ ...o, [gr.k]: !o[gr.k] }))}>
+                      <span className="mv">{gr.label}</span>
+                      {lo !== hi && <span className="cnt">{lo}–{hi}</span>}
+                      {multi && <span className={'chev' + (open ? ' dn' : '')}>{'\u203a'}</span>}
+                    </button>
+                    <NumIn min={4} max={A.SUB_MAX} label={gr.label}
+                           value={lo === hi && Number.isFinite(lo) ? lo : null} placeholder={lo === hi ? '' : lo + '–' + hi}
+                           onCommit={v=>put(gr.e, v)}/>
+                  </div>
+                  {multi && open && (
+                    <div className="lsub">
+                      {gr.e.map(e=>{ const v = A.subLimit(subLim, gr.subs[0], e);
+                        return (
+                        <div className="lone" key={e}>
+                          <span>{gr.subs.map(n => n + ',' + e + 'e').join('/')}</span>
+                          <NumIn min={4} max={A.SUB_MAX} label={gr.subs[0] + ',' + e + 'e'}
+                                 value={Number.isFinite(v) ? v : null} onCommit={v=>put([e], v)}/>
+                        </div>); })}
+                    </div>)}
                 </div>); })}
             </div></>}
             {dview === 'qt' && <>
