@@ -4145,6 +4145,8 @@ const EOFREE = [
 // every written form of a row's triggers (all orientations and mirrors, and the orders
 // of commuting moves) -> the row; EOFREE_ROWS_OF keeps every row a form belongs to
 const EOFREE_ROWS_OF = new Map();
+// form -> (row -> the trigger of that row it is a form of), for the recon's trigger name
+const EOFREE_T_OF = new Map();
 const EOFREE_SET = (() => {
   const set = new Map();
   EOFREE.forEach((row, i) => { for(const t of row.t){
@@ -4159,6 +4161,9 @@ const EOFREE_SET = (() => {
         set.set(f, row);
         if(!EOFREE_ROWS_OF.has(f)) EOFREE_ROWS_OF.set(f, new Set());
         EOFREE_ROWS_OF.get(f).add(i);
+        // which of the row's triggers (as the table writes it) this form is
+        if(!EOFREE_T_OF.has(f)) EOFREE_T_OF.set(f, new Map());
+        if(!EOFREE_T_OF.get(f).has(i)) EOFREE_T_OF.get(f).set(i, t);
       }
     }
   } });
@@ -4747,7 +4752,9 @@ function route(nm, im, drAxis, lim, X0){
         // the whole RZP class, fs and fd included (both NISS and axis invariant)
         const m = C.drm(sAt, drAxis);
         const ri = eofreeRow(lab[0], lab[1], L.efTrg, m.c + 'c' + m.e + 'e ' + efFsFd(sAt, drAxis), only);
-        if(ri >= 0) found = { row: EOFREE[ri], pos, len: pos[0] + pos[1], side, lab };
+        if(ri >= 0){ const tail = (side ? im.slice(cutI) : nm.slice(cutN)).join(' ');
+          const tn = EOFREE_T_OF.get(tail);
+          found = { row: EOFREE[ri], pos, len: pos[0] + pos[1], side, lab, trig: (tn && tn.get(ri)) || EOFREE[ri].t[0] }; }
       }
     if(found && (SF || found.len <= L.efRzp) && drFits(found.len)){
       // The EOM is the EO-XsYd of one of the two axes off the DR axis.  The moves from the
@@ -4783,7 +4790,7 @@ function route(nm, im, drAxis, lim, X0){
          && (!SF || found.len - (ep[0] + ep[1]) <= L.efRzpS))
         return { kind:'EO-free', eoAxis:drAxis, eo:ep[0] + ep[1], eoPos:ep, eomLab:eoLab, eomAx:eoAx,
                  mid:found.len, midPos:found.pos,
-                 st, eoFree:found.row };
+                 st, eoFree:found.row, efTrig:found.trig };
     }
   }
   // Once a stage axis is picked, the solution is rewritten so that the stage really does
@@ -5006,7 +5013,7 @@ function describe(nm, im, drAxis, lim, htr, X0){
   const midPos = r.midPos;
   const end = [NM.length, IM.length];
   return {
-    kind: r.kind, eoAxis: AX[r.eoAxis], nm: NM, im: IM,
+    kind: r.kind, eoAxis: AX[r.eoAxis], nm: NM, im: IM, efTrig: r.efTrig || null,
     lines: r.eoFree
       ? [
           [seg([0,0], r.eoPos), 'EO-' + r.eomLab + (r.eomAx >= 0 ? ' (' + AX[r.eomAx] + ')' : ''), r.eo],
@@ -7599,7 +7606,7 @@ function verbalise(list, lim, scramble){
     const htrAdd = hf.brk ? fw.htrLen
       : reduce(dn.concat(fw.htrN || [])).length + reduce(di.concat(fw.htrI || [])).length
         - reduce(dn).length - reduce(di).length;
-    out.push({ ...x, nm: dn, im: di, seq: dn.concat(di), lines: d.lines, kind: d.kind,
+    out.push({ ...x, nm: dn, im: di, seq: dn.concat(di), lines: d.lines, kind: d.kind, efTrig: d.efTrig || null,
                fin, finText, htrText: fw.htrText, restText: fw.restText, htrMoves: htrAdd,
                htrLen: hf.htr, total: lin.length, lin,
                ...(hf.brk ? { brk: hf.brk.type,
@@ -8666,6 +8673,10 @@ const CSS = `
     background:var(--sunk);color:var(--txt)}
   .subrow input::placeholder{color:var(--dim)}
   .lrows .opener-sw{margin-top:.3rem}
+  .maxsol{display:flex;align-items:center;gap:.4rem}
+  .maxsol input{width:4rem;padding:.22rem .1rem;text-align:center;font-family:var(--mono);font-size:.8rem;
+    border-radius:5px;border:1px solid var(--line);background:var(--sunk);color:var(--txt)}
+  .maxsol .ghost.on{border-color:var(--txt);color:var(--txt)}
   .qtnote{font-size:.78rem;color:var(--mut);margin:.1rem 0 .6rem}
   .lrows .opener .mv{font-family:var(--mono)}
   .lrows input{width:4rem;padding:.22rem .1rem;text-align:center;flex:none;
@@ -8893,6 +8904,8 @@ const HELP = {
   empty: ["What to write when a step has 0 moves."],
   htrLine: ["Write the finish in two lines: up to HTR, and the rest. Off: the part after the DR is one line."],
   zeroF: ["Also write the fs / fd counts of EO-free RZP labels when they are 0.", 'DR-6c6e 0fs 1fd'],
+  efTrgName: ["Write the EO-free trigger the RZP used, as the trigger table writes it.", 'DR-6c6e 1fd (R F trigger)'],
+  maxSol: ["The longest solution Best solutions shows, for every DR family. Empty: no limit."],
   cf: ["color: the axis of the colour the corners are oriented to. face: the axis of the faces that colour points to. NISS swaps them."],
   fixName: ["Start the slice fix line with \"slice fix\".", 'slice fix, 4b2,2e'],
   best2: ['On a wide screen, Best solutions is laid out in two columns, and the page widens to make room.'],
@@ -8955,6 +8968,8 @@ const HELP_JA = {
   empty: "0手のときに書く文字。",
   htrLine: "仕上げを HTR までと、その後の2行に分けて書きます。OFFならDR後は1行です。",
   zeroF: "EO-free RZP のfs/fdラベルが0のときも書きます。",
+  efTrgName: "EO-free の RZP で使ったトリガーを、トリガー表の書き方で書きます。",
+  maxSol: "Best solutions に出す解の最大手数です（全ファミリー共通）。空欄で制限なし。",
   cf: "color: コーナーが揃っている色の軸。face: その色が向いている面の軸。NISS で入れ替わります。",
   fixName: "slice fix の行の先頭に「slice fix」と書きます。",
   best2: '広い画面では Best solutions を2列に並べます。そのぶんページの幅も広げます。',
@@ -9208,8 +9223,8 @@ function Opener({ label, count, onClick, sw }){
 }
 // General settings: how a recon is written, how the page looks, how much DR-Xs finishing
 // a search does.  Kept in the browser between visits.
-const PREF_VER = 6;
-const PREF_DEF = { ver: PREF_VER, scrLine:false, nameXs:'DR-Xs', namePs:'pseudo DR', nameAr:'AR', drmOrder:'ce', helpOn:true, helpLang:'en', limPlus:false, askRe:true, efDeep:false, mark:'//', count:'both', paren:true, htrLine:true, fixName:false, empty:'.', zeroF:false,
+const PREF_VER = 7;
+const PREF_DEF = { ver: PREF_VER, scrLine:false, nameXs:'DR-Xs', namePs:'pseudo DR', nameAr:'AR', drmOrder:'ce', helpOn:true, helpLang:'en', limPlus:false, askRe:true, efDeep:false, mark:'//', count:'both', paren:true, htrLine:true, fixName:false, empty:'.', zeroF:false, efTrgName:true,
                    finLab:'finish', rzpLab:'rzp', shLab:'xs', drNoE:false, lower:false, cancelN:false, markSp:true,
                    famSub:true, famCF:false, xsStyle:'name',
                    axEO:'off', axWA:'off', ax08:'off', axSEO:'off', axSH:'off', axEOM:'off', seoSlice:true, shAxW:'both',
@@ -9218,7 +9233,7 @@ const PREF_DEF = { ver: PREF_VER, scrLine:false, nameXs:'DR-Xs', namePs:'pseudo 
                    net:false, others:true, best2:false, solLine:true, frShow:false, faceCol:{ U:'white', D:'yellow', F:'green', B:'blue', R:'red', L:'orange' },
                    align:false, full:false, fullCount:true,
                    theme:'dark', size:'m', zoom:1, layout:'auto', feMax:120, zcMax:120,
-                   maxSolF:{ dr:24, xs:24, ps:24, zc:24 } };
+                   maxSolF:{ dr:0, xs:0, ps:0, zc:0 } };
 // The Settings pages (home: one button each) and the settings each page's Default resets
 const PREF_PAGES = [['Names', 'Other names for DR-Xs, pseudo DR, Slice EO and misoriented Slice EO'],
                     ['Recon', 'How the recon is written: comments, move counts, lines, labels, layout'],
@@ -9227,10 +9242,10 @@ const PREF_PAGES = [['Names', 'Other names for DR-Xs, pseudo DR, Slice EO and mi
 const PREF_KEYS = {
   Names: ['nameXs', 'namePs', 'nameAr', 'drmOrder', 'seoName', 'misName'],
   Recon: ['mark', 'markSp', 'comma', 'lower', 'count', 'paren', 'cancelN', 'empty', 'rzpOwn', 'rzpComma', 'rzpLab', 'htrLine',
-          'finLab', 'axEO', 'axWA', 'ax08', 'axSEO', 'axSH', 'axEOM', 'seoSlice', 'shAxW', 'seoXsYd', 'shLab', 'zeroF', 'drWord', 'drAx', 'drNoE', 'fixName', 'famSub',
+          'finLab', 'axEO', 'axWA', 'ax08', 'axSEO', 'axSH', 'axEOM', 'seoSlice', 'shAxW', 'seoXsYd', 'shLab', 'zeroF', 'efTrgName', 'drWord', 'drAx', 'drNoE', 'fixName', 'famSub',
           'famCF', 'xsStyle', 'scrLine', 'align', 'full', 'fullCount'],
   Display: ['theme', 'size', 'zoom', 'layout', 'others', 'best2', 'solLine', 'frShow', 'helpOn', 'helpLang', 'net', 'faceCol'],
-  Search: ['limPlus', 'askRe'] };
+  Search: ['maxSolF', 'limPlus', 'askRe'] };
 // Recon samples for the Settings preview: one per kind of solution, each with the lines
 // the Recon settings act on (an RZP, a cancellation, an HTR split, a Slice EO, a Shiftable
 // EO, an EO-free RZP...), so every setting shows what it changes.  Lines are written as
@@ -9249,7 +9264,7 @@ const RECON_SAMPLES = [
   ['sh', 'Shiftable EO', { lines: [['.', 'EO-2s2d (RL\u2192FB)', 0], ['.', '(DR-0c4e)-3c2e', 0],
       ['F2 U2 B U B', 'DR-0c4e (UD, 4b2)', 5], ["(U B2 R' F2 B2 L')", 'DR (UD, 2c3,2e)', 11]],
     htrText: "(U' B2 L2 U R2 F2 U')", restText: '(F2 D2 B2 F2)', htrMoves: 7, total: 21 }],
-  ['ef', 'EO-free', { lines: [['.', 'EO-2s2d (FB)', 0], ["L'", 'DR-6c6e 0fs 1fd', 1], ["(F2 L2 F2 U2 D' L2 F2 R)", 'DR (UD, 2c5,2e)', 9]],
+  ['ef', 'EO-free', { efTrig: 'R F', lines: [['.', 'EO-2s2d (FB)', 0], ["L'", 'DR-6c6e 0fs 1fd', 1], ["(F2 L2 F2 U2 D' L2 F2 R)", 'DR (UD, 2c5,2e)', 9]],
     htrText: "F U2 B (U2 B' R2 B D2 B')", restText: '(R2 D2 F2 D2)', htrMoves: 9, total: 22 }],
 ];
 // a sample as a recon: its one-line solution (normal moves, then the inverse moves undone,
@@ -9510,6 +9525,10 @@ function reconParts(q, f = PREF_DEF){
   // which side a line was played on: its own moves, or the line before for an empty one
   const invAt = k => { for(let j = k; j >= 0; j--){ const [n, i] = mvSides(rows[j][0]);
       if(n.length || i.length) return i.length > n.length; } return false; };
+  // EO-free: the trigger the RZP used, as the table writes it, on the line after the EOM
+  // (the RZP's own line, or the DR line that holds it)
+  const kTrg = f.efTrgName !== false && q.efTrig
+    ? rows.findIndex((r, j) => j && r[1] && /^(EOM|EO-\ds\dd)/.test(rows[j - 1][1] || '')) : -1;
   const parts = rows.map(([mv, lab, n, whole], k) => {
     if(lab == null) return { mv, com: '', stage: 'dr', bare: true };       // "insert"
     const st = n - prev; prev = n;
@@ -9517,6 +9536,7 @@ function reconParts(q, f = PREF_DEF){
     let L = lab === 'finish' ? (f.finLab || 'finish') : dl != null ? dl : fl != null ? fl : eoLabel(lab, f);
     L = nmT(L);
     if(f.lower) L = L.toLowerCase();
+    if(k === kTrg) L += ' (' + q.efTrig + ' trigger)';
     // a line that writes more moves than it adds (moves cancel into it): "8-1" (f.cancelN)
     const [wn, wi] = mvSides(String(mv).replace(/,/g, ' ')), wr = wn.length + wi.length;
     const sc = f.cancelN && !whole && wr > st ? wr + '-' + (wr - st) : '' + st;
@@ -9754,6 +9774,8 @@ export default function DRFinderPlus(){
              // the misoriented slice EO's default name became the full one
              // version 6: the colour and face are off by default (the saved value goes back to it)
              if(!v.ver || v.ver < 6){ delete v.famCF; if(v.comma === false) delete v.comma; }
+             // version 7: the longest solution shown is a Search setting, no limit by default
+             if(!v.ver || v.ver < 7) delete v.maxSolF;
              if(!v.ver || v.ver < 4){ if(v.misName === 'misoriented sEO') v.misName = 'misoriented Slice EO'; }
              // version 5: one comma setting for every line, the DR label as two choices, no
              // "other" names
@@ -9849,7 +9871,7 @@ export default function DRFinderPlus(){
   const [edh,setEdh]=useState(true), [wrongAxis,setWrongAxis]=useState(true);
   // EO -> AR -> DR: its AR step (per step +0..3, whole 0..7) and NISS (before / during step)
   const [arOn,setArOn]=useState(true), [openAr,setOpenAr]=useState(false);
-  const [arStep,setArStep]=useState(true), [arS,setArS]=useState(2), [arMax,setArMax]=useState(6);
+  const [arStep,setArStep]=useState(true), [arS,setArS]=useState(1), [arMax,setArMax]=useState(6);
   const [arBefore,setArBefore]=useState(true), [arDuring,setArDuring]=useState(false);
   const [openC,setOpenC]=useState(false), [openEF,setOpenEF]=useState(false), [openDRr,setOpenDRr]=useState(true);
   // per-HTR-subset move limits; keys are a subset name or a name with an edge count
@@ -9954,7 +9976,7 @@ export default function DRFinderPlus(){
     setEoMax(4); setRzpMax(5); setDrMax(11); setWaEo(1); setWaRzp(3);
     setStepR(true); setStepD(false); setRzpS(1); setDrS(6); setWaRzpS(1); setEfRzpS(1);
     setStepW(true); setStepF(true); setWaTrg([true, true, true]);
-    setArOn(true); setArStep(true); setArS(2); setArMax(6); setArBefore(true); setArDuring(false);
+    setArOn(true); setArStep(true); setArS(1); setArMax(6); setArBefore(true); setArDuring(false);
     setPsEo0(1); setPsNiss0(false);
     setZcOnR(true); setZcEoOn(true); setZcShOn(true); setZcSh(1); setZcShNiss(false);
     zcRE.reset(); zcRS.reset(); setZcOpenE(true); setZcOpenS(true);
@@ -10928,16 +10950,6 @@ export default function DRFinderPlus(){
   const nD = NISS_T[openNiss];
   const PS_CLS = ['4c4e', '3c2e', '4c2e', '7c8e'];   // the classes the pseudo DR RZP reads
   // the longest solution shown in Best solutions, the same for every family
-  const finStage = f => { const m = pref.maxSolF || PREF_DEF.maxSolF, cur = m.dr || 0;
-    return (
-    <Stage k="fin" name="Finish">
-      {/* cells 1-6 are 20-25 moves, the last one no limit */}
-      <Slider label="Max moves" min={1} max={7} fixed color="var(--fin)"
-              value={cur ? cur - 19 : 7}
-              show={v => v >= 7 ? '\u221e' : v + 19}
-              onChange={v => { const c = v >= 7 ? 0 : v + 19;
-                               setPref({ maxSolF: { dr: c, xs: c, ps: c, zc: c } }); }}/>
-    </Stage>); };
   // the QT limits, under the stage that ends in the DR
   const qtOpener = f => <Opener label="QT limits" count={qtCountOf(f)}
                                 onClick={()=>{ setQtFam(f); setDview('qt'); setOpenSub(true); }}/>;
@@ -11069,7 +11081,6 @@ export default function DRFinderPlus(){
                       .filter(Boolean).join(', ') || 'off'} onClick={()=>setOpenDrD(true)}/>
             {qtOpener('dr')}
           </Stage>
-          {finStage('dr')}
         </Route>
         </>}
 
@@ -11127,7 +11138,6 @@ export default function DRFinderPlus(){
                 </>}
             {qtOpener('xs')}
           </Stage>
-          {finStage('xs')}
         </Route>)}
 
         {stab==='zc' && (
@@ -11173,7 +11183,6 @@ export default function DRFinderPlus(){
                 </>}
             {qtOpener('zc')}
           </Stage>
-          {finStage('zc')}
         </Route>)}
 
         {stab==='ps' && (
@@ -11203,7 +11212,6 @@ export default function DRFinderPlus(){
             {spanOpener('ps')}
             {qtOpener('ps')}
           </Stage>
-          {finStage('ps')}
         </Route>)}
 
         <div className="set-ft">
@@ -11396,6 +11404,7 @@ export default function DRFinderPlus(){
               <div className={pref.rzpOwn !== false && pref.rzpLab !== 'rzp' ? '' : 'dis'}
                    title="Shows on an RZP line of its own, named by its class">
                 <Check on={pref.zeroF} onChange={v=>setR({ zeroF: v }, 'ef')} help="zeroF">EO-free: write 0fs / 0fd</Check></div>
+              <Check on={pref.efTrgName !== false} onChange={v=>setR({ efTrgName: v }, 'ef')} help="efTrgName">EO-free: write the trigger</Check>
               <p className="fam-ex"><code>{eoLabel('EO (UD)', pref)}</code><br/><code>{eoLabel('sEO 0s4d (FB, E-slice)', pref)}</code><br/><code>{eoLabel('EO-2s2d (RL\u2192FB)', pref)}</code></p>
             </PSec>
 
@@ -11475,6 +11484,16 @@ export default function DRFinderPlus(){
             </PSec>
             </>)}
             {prefPage === 'Search' && (<>
+            <PSec title="Finish">
+              <div className="prow"><span className="chk-l"><span>Max moves of a solution</span><Help k="maxSol" name="Max moves of a solution"/></span>
+                <span className="maxsol">
+                  <NumIn min={10} max={40} label="Max moves of a solution" placeholder="\u221e"
+                         value={capOf() || null}
+                         onCommit={v=>{ const c = v >= 10 && v <= 40 ? v : 0; setPref({ maxSolF: { dr: c, xs: c, ps: c, zc: c } }); }}/>
+                  <button type="button" className={'ghost' + (capOf() ? '' : ' on')}
+                          onClick={()=>setPref({ maxSolF: { dr: 0, xs: 0, ps: 0, zc: 0 } })}>no limit</button>
+                </span></div>
+            </PSec>
             <PSec title="Step limits">
               <Check on={!!pref.limPlus} onChange={v=>setPref({ limPlus: v })} help="limPlus">One more move on every step limit</Check>
             </PSec>
