@@ -5165,10 +5165,10 @@ function htrSplit(fin){
 // length, with the shortest HTR counting both sides (S.htrFinish), split by finWrite.
 // node: the DR state in the normal frame; nm / im: every move before the finish (the
 // inverse ones as written).  Returns the texts, the line counts and the whole solution.
-function psTail(node, axis, fin, nm, im, qt){
+function psTail(node, axis, fin, nm, im, qt, qcap){
   const dom = S.toDomino(node, axis);
   let hf = null;
-  try{ const r = S.htrFinish(dom, 4, 300, fin.length, S.qtCap(dom, qt));
+  try{ const r = S.htrFinish(dom, 4, 300, fin.length, qcap != null ? qcap : S.qtCap(dom, qt));
        if(r && r.nm.length + r.im.length + r.fin.length === fin.length)
          hf = { nm: S.fromDomino(r.nm, axis), im: S.fromDomino(r.im, axis), fin: S.fromDomino(r.fin, axis) }; }catch(e){}
   if(!hf){ const sp = htrSplit(fin); hf = { nm: fin.slice(0, sp.htrMoves), im: [], fin: fin.slice(sp.htrMoves) }; }
@@ -5201,7 +5201,7 @@ function psFinish(node, a, Labs, K, capF, qt){
       const k = cpi + ',' + uei + ',' + sei + '|' + raw;
       if(seen.has(k)) continue;
       seen.add(k);
-      cand.push({ p1: path.concat(q), dom: S.toDomino(S.compose(st, br), a), lb, raw });
+      cand.push({ p1: path.concat(q), n0: path.length, dom: S.toDomino(S.compose(st, br), a), lb, raw });
     }
   };
   const dfs = (st, e, c, b, rem, lf) => {
@@ -5218,6 +5218,10 @@ function psFinish(node, a, Labs, K, capF, qt){
   };
   dfs(node, e0, c0, b0, K, '');
   if(!cand.length) return null;
+  // from the pseudo DR: its own subset's limit, less the quarter turns of the pseudo DR's
+  // moves before the layer turns (on the layer axis; the layer turns are not counted)
+  const capT = qt && qt.__from ? qtCapType(htrOf(node, a), qt) : null;
+  const qcOf = x => capT != null ? capT - qtAx(x.p1.slice(0, x.n0), Labs) : S.qtCap(x.dom, qt);
   let lo = Infinity;
   for(const x of cand) if(x.raw + x.lb < lo) lo = x.raw + x.lb;
   for(let T = lo; T <= capF; T++){
@@ -5226,11 +5230,13 @@ function psFinish(node, a, Labs, K, capF, qt){
       if(x.raw + x.lb > T) continue;
       // every candidate was already tried at each smaller T it qualified for, so only the
       // one new depth is searched (not all depths again, as a plain cap would)
-      const r = S.solveFinish(x.dom, 1, T - x.raw, T - x.raw, S.qtCap(x.dom, qt));
+      const qc = qcOf(x);
+      if(qc < 0) continue;
+      const r = S.solveFinish(x.dom, 1, T - x.raw, T - x.raw, qc);
       if(r.len < 0) continue;
       const fin = S.fromDomino(r.sols[0], a);
       if(!best || x.raw + r.len < best.len)
-        best = { len: x.raw + r.len, toDR: x.p1, fin, drAxis: a };
+        best = { len: x.raw + r.len, toDR: x.p1, fin, drAxis: a, qcap: qc };
     }
     if(best) return best;
   }
@@ -5729,6 +5735,33 @@ function fePoolMake(x, scramble, goal, fx, fk){
   return (x.__fp = { key: fk, X, Z, sides, type, pool, lb: pool.length ? pool[0].lb : 99 });
 }
 // one fix as a finishing candidate: its DR, the moves so far and a bound on the total
+// QT limits "from the DR type" (qt.__from, DR-Xs, pseudo DR, DR-0cXe): the quarter turns
+// of every DR move from the DR-type state on (the DR moves before its special part - the
+// slice of a slice fix, the layer turns to a DR, the DR-0cXe trigger - and the finish)
+// are held to the limit of the DR type's own subset (htrOf: corners and bad edges).
+// qtCapType: that limit; qtAx: the quarter turns of a sequence on axis ax, counted like
+// qtOf (a U D' / U' D pair is 0).
+function qtCapType(h, qt){
+  if(!qt || !h || !h.name) return Infinity;
+  const n = h.name, e = h.edges;
+  const key = n === '0c0' ? (e === 0 ? '0c0,0e' : '0c0,2-8e') : n === '4a1' ? (e === 4 ? '4a1,4e' : '4a1,0-2e') : n;
+  const m = qt[key];
+  if(m !== 'min' && m !== 'p2') return Infinity;
+  const lb = n === '0c0' ? (e === 0 ? 0 : 2) : n === '4a1' ? (e === 4 ? 1 : 3) : +n[n.length - 1];
+  return lb + (m === 'p2' ? 2 : 0);
+}
+function qtAx(seq, ax){
+  let q = 0, pv = null;
+  for(const m of seq){
+    const f = m[0], amt = C.MOVE_AMT[m];
+    if(C.FACE_AXIS[f] === ax && amt !== 2){
+      const pa = pv ? C.MOVE_AMT[pv] : 2;
+      q += (pv && pv[0] !== f && C.FACE_AXIS[pv[0]] === ax && pa !== 2 && pa !== amt) ? -1 : 1;
+    }
+    pv = m;
+  }
+  return q;
+}
 function feEntry(x, X, onI, st, c, k){
   const fixSt = C.applySeq(st, c.seq);
   const drSt = onI ? S.invert(fixSt) : fixSt;
@@ -5745,6 +5778,7 @@ function feFinish(x, scramble, goal, fx = FX_DEF, qt = null, cap = Infinity){
   const P0 = fePool(x, scramble, goal, fx);
   const { X } = P0;
   let best = null;
+  const capT = qt && qt.__from ? qtCapType(htrOf(frameNode(X, x.nm, x.im), x.axis || 0), qt) : null;
   // The finish is an optimal one, so the candidates go in order of a lower bound on their
   // total; one that cannot beat the best so far is dropped on that bound, then on its
   // exact finish length, before it is routed.
@@ -5752,7 +5786,9 @@ function feFinish(x, scramble, goal, fx = FX_DEF, qt = null, cap = Infinity){
   for(const e of pool){
     prSet(iE++ / pool.length);
     const { onI, c, drSt, fixN, fixI, dom } = e;
-    const qc = S.qtCap(dom, qt);
+    // from the DR-Xs: the slice fix's DR moves use part of the limit (its slices do not)
+    const qc = capT != null ? capT - qtAx(c.seq, c.axis) : S.qtCap(dom, qt);
+    if(qc < 0) continue;
     let fl = -1;
     if(e.lb > cap) break;
     if(best && e.lb >= best.total) break;
@@ -5856,6 +5892,11 @@ function feStill(x, scramble, goal, fx, qt, qt0){
   const f = x.__ff; if(!f) return false;
   const P = fePool(x, scramble, goal, fx), fs = (f.fix0 || f.fix).join(' ');
   const e = P.pool.find(e => e.onI === f.onI && e.c.axis === f.axis && e.c.seq.join(' ') === fs);
+  if(!!(qt && qt.__from) !== !!(qt0 && qt0.__from)) return false;
+  if(qt && qt.__from){
+    const h = htrOf(frameNode(P.X, x.nm, x.im), x.axis || 0);
+    return !!e && qtCapType(h, qt) === qtCapType(h, qt0);
+  }
   return !!e && S.qtCap(e.dom, qt) === S.qtCap(e.dom, qt0);
 }
 
@@ -6321,7 +6362,7 @@ function pseudoRoute(list, lim, scramble){
   const hp = htrOf(c.node, c.a);
   const pl = 'pseudo DR (' + AX[c.a] + (hp ? ', ' + hp.name : '') + ', layer ' + AX[c.Lb] + ')';
   // the DR line counts the moves it cancels with the pseudo DR (U then D' U' takes 2 off)
-  const tl = psTail(drNode, f.drAxis, f.fin, c.nm.concat(f.toDR), c.im, lim.qt);
+  const tl = psTail(drNode, f.drAxis, f.fin, c.nm.concat(f.toDR), c.im, lim.qt, f.qcap);
   const toDRlen = tl.before;
   return {
     kind: 'pseudo', total: tl.lin.length, lin: tl.lin, fin: f.fin,
@@ -6770,7 +6811,7 @@ function rowFinish(x, scramble, g, o = {}){
     if(!f) return null;
     // the row, its DR, then the finish written as in Best solutions
     const drNode = C.applySeq(node, f.toDR), h = htrOf(drNode, f.drAxis);
-    const tl = psTail(drNode, f.drAxis, f.fin, x.nm.concat(f.toDR), x.im, o.qt);
+    const tl = psTail(drNode, f.drAxis, f.fin, x.nm.concat(f.toDR), x.im, o.qt, f.qcap);
     return { total: tl.lin.length, lin: tl.lin, approx: true,
              lines: [[segOf(x.nm, x.im), o.lab, x.len],
                      [f.toDR.join(' ') || '.', 'DR (' + AX[f.drAxis] + (h ? ', ' + h.name + ',' + h.edges + 'e' : '') + ')', tl.before]],
@@ -6788,6 +6829,9 @@ function zcFinish(x, scramble, set, fx = ZX_DEF, qt = null, cap = Infinity){
   if(!r0){ delete x.__zp; return (x.__zf = null); }
   const { pool, X0, trig } = zcPool(x, scramble, fx);
   let best = null;
+  // from the DR-0cXe: its own subset's limit, less the DR step's quarter turns on the DR
+  // axis (the trigger's side turns are not on it)
+  const capT = qt && qt.__from ? qtCapType(htrOf(frameNode(X0, x.nm, x.im), x.axis || 0), qt) : null;
   const open = st => {
     const out = [];
     for(const vn of blockVariants(st.N, st.y.axis)) for(const vi of blockVariants(st.I, st.y.axis)){
@@ -6804,7 +6848,8 @@ function zcFinish(x, scramble, set, fx = ZX_DEF, qt = null, cap = Infinity){
   for(const e of open(st)){
     const top = Math.min(best ? best.total : Infinity, cap);
     if(e.lb > top) break;
-    const qc = S.qtCap(e.dom, qt);
+    const qc = capT != null ? capT - qtAx(e.N.slice(x.nm.length).concat(e.I.slice(x.im.length)), e.y.axis) : S.qtCap(e.dom, qt);
+    if(qc < 0) continue;
     const fl = S.finishLen(e.dom, Math.min(top - e.D + 2, 30), qc);
     if(fl < 0) continue;
     // the fewest quarter turns among the optimal finishes
@@ -8621,6 +8666,7 @@ const CSS = `
     background:var(--sunk);color:var(--txt)}
   .subrow input::placeholder{color:var(--dim)}
   .lrows .opener-sw{margin-top:.3rem}
+  .qtnote{font-size:.78rem;color:var(--mut);margin:.1rem 0 .6rem}
   .lrows .opener .mv{font-family:var(--mono)}
   .lrows input{width:4rem;padding:.22rem .1rem;text-align:center;flex:none;
     font-family:var(--mono);font-size:.78rem;border-radius:5px;border:1px solid var(--line);
@@ -8826,6 +8872,8 @@ const HELP = {
          'shortest +1: from an RZP with a 9-move DR, an 11-move DR is not used'],
   seo: ['Start from a slice EO, then RZP-Xs and a trigger make the DR-Xs (as EO → RZP → DR).'],
   seoNiss: ['Allow the slice EO to use both sides.'],
+  qtMode: ['from …: the quarter turns of every DR move from the DR type on are held to the limit of its own subset; the slice of a slice fix (R L\'), the layer turns of a pseudo DR (R L U D) and the DR-0cXe trigger (R U2 D2 L) are not counted. after DR: only the finish after the DR, against the DR\'s subset.',
+    "4b2-1s (4b2,2e), min qt: (DR moves 1) R L' (DR moves 2) with 2 qt in all"],
   seoNissLim: ['A slice EO with moves on both sides uses this limit instead of Max moves. If it is also misoriented, it must keep to both own limits.'],
   seoMisLim: ['A misoriented slice EO (EO-4sYd) uses this limit instead of Max moves. If it also uses NISS, it must keep to both own limits.'],
   rzpXs: ['From the end of the slice EO to the trigger of the DR-Xs.'],
@@ -8888,6 +8936,7 @@ const HELP_JA = {
   span: "同じ RZP から見つかる DR バリエーションのうち、そこからの最短の DR + n 手までだけを採用します。+1で設定されているとき、+2手バリエーションは採用しません。",
   seo: 'Slice EO から始め、RZP-Xs とトリガーで DR-Xs にします（EO → RZP → DR と同じ形）。',
   seoNiss: 'Slice EO で両側の手を使ってよいことにします。',
+  qtMode: 'from …：DR類になった時からの DR の手の QT を、その DR類の subset の上限で数えます（slice fix の R L\'、pseudo DR の層の手、DR-0cXe のトリガーは数えない）。after DR：DR にした後の仕上げの QT を、その DR の subset で数えます。',
   seoNissLim: '両側に手のある Slice EO は、Max moves の代わりにこの上限を使います。misoriented でもあるときは、両方の上限を守ります。',
   seoMisLim: 'misoriented Slice EO（EO-4sYd）は、Max moves の代わりにこの上限を使います。NISS でもあるときは、両方の上限を守ります。',
   rzpXs: 'Slice EO の終わりから DR-Xs のトリガーまで。',
@@ -9666,9 +9715,16 @@ export default function DRFinderPlus(){
   const setQtSubAll = v => setQtSubF(v && typeof v === 'object' ? qtSame(v.dr || v[QT_FAMS.find(f => v[f])] || {}) : QT_ALL_DEF());
   const QT_OPT = [['min','min qt'],['p2','min qt +2'],['any','no limit']];
   const qtValsOf = f => [...new Set(QT_SUBS.map(n => qtSubF[f][n]))];
-  const qtEOf = f => qtValsOf(f).some(v => v !== 'any') ? qtSubF[f] : null;
+  // DR-Xs, pseudo DR, DR-0cXe: the quarter turns counted from the DR-type state ('from',
+  // the slice / layer turns / trigger not counted, against the DR type's subset) or only
+  // after the DR ('after', against the DR's subset)
+  const [qtModeF,setQtModeF]=useState({ xs:'after', ps:'after', zc:'after' });
+  const QT_FAM_NAME = { xs:'DR-Xs', ps:'pseudo DR', zc:'DR-0cXe' };
+  const qtFromOn = f => f !== 'dr' && qtModeF[f] === 'from';
+  const qtEOf = f => qtValsOf(f).some(v => v !== 'any') ? (qtFromOn(f) ? { ...qtSubF[f], __from: true } : qtSubF[f]) : null;
   const qtCountOf = f => { const v = qtValsOf(f);
-    return v.length === 1 ? (QT_OPT.find(o=>o[0]===v[0])||[,''])[1] : 'mixed'; };
+    const c = v.length === 1 ? (QT_OPT.find(o=>o[0]===v[0])||[,''])[1] : 'mixed';
+    return f === 'dr' || c === 'no limit' ? c : c + (qtFromOn(f) ? ', from ' + nmT(QT_FAM_NAME[f]) : ', after DR'); };
   const qtVals = qtValsOf(qtFam);
   const qtAll = qtVals.length === 1 ? qtVals[0] : null;
   const qtE = qtEOf('dr'), qtXs = qtEOf('xs'), qtPs = qtEOf('ps'), qtZc = qtEOf('zc');
@@ -9918,7 +9974,7 @@ export default function DRFinderPlus(){
     rzpBy:[rzpBy,setRzpBy], rzpByLen:[rzpByLen,setRzpByLen], rzpByN:[rzpByN,setRzpByN],
     armSw:[armSw,setArmSw], armMode:[armMode,setArmMode], armPct:[armPct,setArmPct], armThr:[armThr,setArmThr],
     subOn:[subOn,setSubOn], brkOn:[brkOn,setBrkOn], brkT:[brkT,setBrkT], spanOn:[spanOn,setSpanOn], span:[span,setSpan],
-    fspan:[fspan,setFspan], qtSubF:[qtSubF,setQtSubAll], useRZP:[useRZP,setUseRZP], stepR:[stepR,setStepR],
+    fspan:[fspan,setFspan], qtSubF:[qtSubF,setQtSubAll], qtModeF:[qtModeF,v=>setQtModeF(v && typeof v === 'object' ? { xs:'after', ps:'after', zc:'after', ...v } : { xs:'after', ps:'after', zc:'after' })], useRZP:[useRZP,setUseRZP], stepR:[stepR,setStepR],
     psEo0:[psEo0,setPsEo0], psNiss0:[psNiss0,setPsNiss0], zcOnR:[zcOnR,setZcOnR], zcEoOn:[zcEoOn,setZcEoOn],
     zcShOn:[zcShOn,setZcShOn], zcSh:[zcSh,setZcSh], zcShNiss:[zcShNiss,setZcShNiss], zcDrMode:[zcDrMode,setZcDrMode],
     zcDrLen:[zcDrLen,setZcDrLen], zcDrPlus:[zcDrPlus,setZcDrPlus], zcDrSep:[zcDrSep,setZcDrSep], zcDrTrig:[zcDrTrig,setZcDrTrig],
@@ -10881,9 +10937,10 @@ export default function DRFinderPlus(){
               show={v => v >= 7 ? '\u221e' : v + 19}
               onChange={v => { const c = v >= 7 ? 0 : v + 19;
                                setPref({ maxSolF: { dr: c, xs: c, ps: c, zc: c } }); }}/>
-      <Opener label="Details" count={'QT ' + qtCountOf(f)}
-              onClick={()=>{ setQtFam(f); setDview('fin'); setOpenSub(true); }}/>
     </Stage>); };
+  // the QT limits, under the stage that ends in the DR
+  const qtOpener = f => <Opener label="QT limits" count={qtCountOf(f)}
+                                onClick={()=>{ setQtFam(f); setDview('qt'); setOpenSub(true); }}/>;
   const Empty = ({ name, msg }) => (<div className="empty"><b>{nmT(name)}</b><span>{nmT(msg)}</span></div>);
 
   return (
@@ -11010,6 +11067,7 @@ export default function DRFinderPlus(){
             <Slider label="Max moves" value={drMax} max={13} color="var(--dr)" onChange={setDR}/>
             <Opener label="Details" count={[subOn && 'subset limits', brkOn && 'DR-breaking', spanOn && 'RZP +' + span]
                       .filter(Boolean).join(', ') || 'off'} onClick={()=>setOpenDrD(true)}/>
+            {qtOpener('dr')}
           </Stage>
           {finStage('dr')}
         </Route>
@@ -11067,6 +11125,7 @@ export default function DRFinderPlus(){
                   <Slider label="Moves over the shortest" value={xsFixPlus} max={2} color="var(--dr)" plus onChange={setXsFixPlus}/>
                   <Check on={xsFixSep} onChange={setXsFixSep} help="perSide">Shortest per side (NISS)</Check>
                 </>}
+            {qtOpener('xs')}
           </Stage>
           {finStage('xs')}
         </Route>)}
@@ -11112,6 +11171,7 @@ export default function DRFinderPlus(){
                   <Check on={zcDrSep} onChange={setZcDrSep} help="perSide">Shortest per side (NISS)</Check>
                   <Check on={zcDrTrig} onChange={setZcDrTrig} help="zcTrig">Prefer triggers</Check>
                 </>}
+            {qtOpener('zc')}
           </Stage>
           {finStage('zc')}
         </Route>)}
@@ -11141,6 +11201,7 @@ export default function DRFinderPlus(){
             <Slider label="Max moves" value={lim.pseudo} max={CAP.pseudo} color="var(--dr)"
                     onChange={v=>setLim({...lim, pseudo:v})}/>
             {spanOpener('ps')}
+            {qtOpener('ps')}
           </Stage>
           {finStage('ps')}
         </Route>)}
@@ -11640,6 +11701,14 @@ export default function DRFinderPlus(){
                 </div>); })}
             </div></>}
             {dview === 'qt' && <>
+            {qtFam !== 'dr' && <>
+              <div className="dsec-hd"><span>count<Help k="qtMode" name="QT count"/></span>
+                <Seg small value={qtModeF[qtFam]} onChange={v=>setQtModeF(o=>({ ...o, [qtFam]: v }))}
+                     options={[['from', 'from ' + nmT(QT_FAM_NAME[qtFam])], ['after', 'after DR']]}/></div>
+              <p className="qtnote">{qtModeF[qtFam] === 'from'
+                ? nmT('Every quarter turn from the ' + QT_FAM_NAME[qtFam] + ' on, against its own subset (the slices, layer turns and triggers not counted). The table is shared by all DR types.')
+                : 'The quarter turns after the DR, against the DR\'s subset. The table is shared by all DR types.'}</p>
+            </>}
             <div className="dsec-hd"><span>all</span>
               <Seg small value={qtAll} onChange={v=>setQtSub(Object.fromEntries(QT_SUBS.map(n=>[n, v])))} options={QT_OPT}/></div>
             <div className="qtgrid">
