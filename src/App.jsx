@@ -291,20 +291,23 @@ export default function DRFinderPlus(){
   const [openEO,setOpenEO]=useState(false);   // false, or whose EO details: 'dr', 'ps', 'zc'
   // pseudo DR's and DR-0cXe's normal EO have their own settings (EDH's are the DR tab's)
   const [pairEO,setPairEO]=useState(true), [pairEOMax,setPairEOMax]=useState(4);
+  // NISS EO whose inverse part flips 6 or 8 edges (F (F R2 B), U F (F U B)): on by default
+  const [niss68,setNiss68]=useState(true);
   // the EO (max moves, NISS EO, FB-type EO) is one setting for every DR family: pseudo DR and
   // DR-0cXe use the DR tab's, and changing it on any tab changes it on all of them
   const eoS = { max: eoMax, setMax: v => setEO(v), niss: nissEO, setNiss: setNissEO,
-                pair: pairEO, setPair: setPairEO, pairMax: pairEOMax, setPairMax: setPairEOMax };
+                pair: pairEO, setPair: setPairEO, pairMax: pairEOMax, setPairMax: setPairEOMax, n68: niss68, setN68: setNiss68 };
   // pseudo DR and DR-0cXe use the DR tab's EO ("Same as DR", the default) or their own
   const useOwnEo = () => {
     const [same, setSameRaw] = useState(true);
-    const [o, setO] = useState({ max: 4, niss: true, pair: true, pairMax: 4 });
-    return { same, o, setO, setSame: v => { if(!v) setO({ max: eoMax, niss: nissEO, pair: pairEO, pairMax: pairEOMax }); setSameRaw(v); } };
+    const [o, setO] = useState({ max: 4, niss: true, pair: true, pairMax: 4, n68: true });
+    return { same, o, setO, setSame: v => { if(!v) setO({ max: eoMax, niss: nissEO, pair: pairEO, pairMax: pairEOMax, n68: niss68 }); setSameRaw(v); } };
   };
   const psEoX = useOwnEo(), zcEoX = useOwnEo(), arEoX = useOwnEo();     // (AR: "Same as EDH")
   const eoOf = X => X.same ? eoS : { max: X.o.max, setMax: v => X.setO(o => ({ ...o, max: v })),
     niss: X.o.niss, setNiss: v => X.setO(o => ({ ...o, niss: v })), pair: X.o.pair, setPair: v => X.setO(o => ({ ...o, pair: v })),
-    pairMax: X.o.pairMax, setPairMax: v => X.setO(o => ({ ...o, pairMax: v })) };
+    pairMax: X.o.pairMax, setPairMax: v => X.setO(o => ({ ...o, pairMax: v })),
+    n68: X.o.n68 !== false, setN68: v => X.setO(o => ({ ...o, n68: v })) };
   const psE = eoOf(psEoX), zcE = eoOf(zcEoX), arE = eoOf(arEoX);
 
   // the other families
@@ -368,7 +371,7 @@ export default function DRFinderPlus(){
     setZcDrMode('plus'); setZcDrLen(6); setZcDrPlus(1); setZcDrSep(true);
     psRN.reset(); psRZ.reset(); setPsLaneN(true); setPsLaneZ(true); setPsOpenN(true); setPsOpenZ(true);
     psEoX.setSame(true); zcEoX.setSame(true); arEoX.setSame(true);
-    setNissEO(true); setRzpBefore(true); setRzpDuring(false); setRzpBy('all'); setRzpByLen(3); setRzpByN(50);
+    setNissEO(true); setNiss68(true); setRzpBefore(true); setRzpDuring(false); setRzpBy('all'); setRzpByLen(3); setRzpByN(50);
     setPairEO(true); setPairEOMax(4); setTrg(TRG_DEF()); setUseRZP(true); setEoFree(true); setEdh(true); setWrongAxis(true); setEfEomRaw(1); setEfRzpRaw(2); setEfTrg(EF_DEF());
     setOn({fe1s:true, fe2s:true, fe3s:false, pseudo:true,
            '0c2e':true, '0c4e':true, '0c8e':false});
@@ -378,7 +381,7 @@ export default function DRFinderPlus(){
   // ---- the search settings (the left panel), kept in the browser and in named presets ----
   const SV = {
     eoMax:[eoMax,setEoMax], rzpMax:[rzpMax,setRzpMax], drMax:[drMax,setDrMax], waEo:[waEo,setWaEo], waRzp:[waRzp,setWaRzp],
-    nissEO:[nissEO,setNissEO], rzpBefore:[rzpBefore,setRzpBefore], rzpDuring:[rzpDuring,setRzpDuring], trg:[trg,setTrg],
+    nissEO:[nissEO,setNissEO], niss68:[niss68,setNiss68], rzpBefore:[rzpBefore,setRzpBefore], rzpDuring:[rzpDuring,setRzpDuring], trg:[trg,setTrg],
     rzpBy:[rzpBy,setRzpBy], rzpByLen:[rzpByLen,setRzpByLen], rzpByN:[rzpByN,setRzpByN],
     armSw:[armSw,setArmSw], armMode:[armMode,setArmMode], armPct:[armPct,setArmPct], armThr:[armThr,setArmThr], armForce:[armForce,v=>setArmForce(v && typeof v === 'object' ? v : {})],
     subOn:[subOn,setSubOn], brkOn:[brkOn,setBrkOn], brkT:[brkT,setBrkT], spanOn:[spanOn,setSpanOn], span:[span,setSpan],
@@ -420,7 +423,7 @@ export default function DRFinderPlus(){
   const RZP_SNAP = (max = RZP_DEF.max) => ({ on: RZP_DEF.on, step: RZP_DEF.step, max, s: RZP_DEF.s, niss: RZP_DEF.niss,
                             before: true, by: 'all', byLen: 3, byN: 50, trg: null, drm: DRM_DEF });
   const defSnap = () => ({
-    eoMax: 4, rzpMax: 5, drMax: 11, waEo: 1, waRzp: 3, nissEO: true, rzpBefore: true, rzpDuring: false, trg: TRG_DEF(),
+    eoMax: 4, rzpMax: 5, drMax: 11, waEo: 1, waRzp: 3, nissEO: true, niss68: true, rzpBefore: true, rzpDuring: false, trg: TRG_DEF(),
     rzpBy: 'all', rzpByLen: 3, rzpByN: 50, armSw: false, armMode: 'sub7', armPct: 30, armThr: {}, armForce: {},
     subOn: true, brkOn: false, brkT: BRK_DEF, spanOn: false, span: 1, fspan: FSPAN_DEF, qtSubF: QT_ALL_DEF(),
     qtModeF: { xs: 'after', ps: 'after', zc: 'after' }, useRZP: true, stepR: true,
@@ -436,9 +439,9 @@ export default function DRFinderPlus(){
     efEom: 1, efRzp: 2, efTrg: EF_DEF(), pairEO: true, pairEOMax: 4,
     on: { fe1s: true, fe2s: true, fe3s: false, pseudo: true, '0c2e': true, '0c4e': true, '0c8e': false },
     lim: { fe1s: 8, fe2s: 6, fe3s: 5, pseudo: 10, '0c2e': 6, '0c4e': 6, '0c8e': 5 },
-    psEoSame: true, psEoOwn: { max: 4, niss: true, pair: true, pairMax: 4 },
-    zcEoSame: true, zcEoOwn: { max: 4, niss: true, pair: true, pairMax: 4 },
-    arEoSame: true, arEoOwn: { max: 4, niss: true, pair: true, pairMax: 4 },
+    psEoSame: true, psEoOwn: { max: 4, niss: true, pair: true, pairMax: 4, n68: true },
+    zcEoSame: true, zcEoOwn: { max: 4, niss: true, pair: true, pairMax: 4, n68: true },
+    arEoSame: true, arEoOwn: { max: 4, niss: true, pair: true, pairMax: 4, n68: true },
     h_zcRE: RZP_SNAP(), h_zcRS: RZP_SNAP(4), h_psRN: RZP_SNAP(), h_psRZ: RZP_SNAP(4) });   // (EO-0s8d, Shiftable EO: whole RZP up to 4)
   const qtAllOf = v => Object.fromEntries(QT_FAMS.map(f => [f, Object.fromEntries(QT_SUBS.map(n => [n, v]))]));
   const BUILTIN = [
@@ -599,12 +602,12 @@ export default function DRFinderPlus(){
     if(on) setXsRzpS(Math.max(0, Math.min(2 + P1, xsRzp - xsSeo))); else setXsRzp(Math.min(4 + P1, xsSeo + xsRzpS));
     setXsRzpDrm(o => drmConv(o, on ? v => Math.max(0, Math.min(2 + P1, v - xsSeo)) : v => Math.min(4 + P1, xsSeo + v)));
     setXsRzpStep(on); };
-  const zcSet = { eoN: zcE.max, nissN: zcE.niss, pair: zcE.pair ? Math.min(5, zcE.pairMax) : 0,
+  const zcSet = { eoN: zcE.max, nissN: zcE.niss, n68N: zcE.n68, pair: zcE.pair ? Math.min(5, zcE.pairMax) : 0,
                   eoOn: zcEoOn, shOn: zcShOn, shN: zcSh, shNiss: zcShNiss,
                   ...zcRE.plain(),
                   lanes: { eo: zcRE.plain(), sh: zcRS.plain() }, span: spanOfF('zc'), brk: brkE };
   const zcKey = JSON.stringify(zcSet);
-  const psSet = { eoN: psE.max, eo0: psEo0, nissN: psE.niss, niss0: psNiss0, pairEO: psE.pair, pairEOMax: psE.pairMax,
+  const psSet = { eoN: psE.max, eo0: psEo0, nissN: psE.niss, n68N: psE.n68, niss0: psNiss0, pairEO: psE.pair, pairEOMax: psE.pairMax,
                   ...psRN.plain(), trg: psRN.plain().trg, qt: qtPs,
                   lanes: { n: { on: psLaneN, ...psRN.plain() }, z: { on: psLaneZ, ...psRZ.plain() } }, span: spanOfF('ps'),
                   psFix, psAfter, brk: brkE };
@@ -992,7 +995,7 @@ export default function DRFinderPlus(){
   // the DR reading settings (as Best solutions reads them), for the from filter and the recon
   const drLimR = { eo:eoMax, rzp:rzpMax, dr:drDepth, waEo, waRzp,
     stepR, stepD, rzpS, drS, waRzpS, efRzpS, stepW, stepF, waTrg, waUseRZP: waRzpOn,
-    nissEO, rzpBefore, rzpBeforeBy: rzpBy, rzpBeforeLen: rzpByLen, rzpBeforeN: rzpByN,
+    nissEO, niss68, rzpBefore, rzpBeforeBy: rzpBy, rzpBeforeLen: rzpByLen, rzpBeforeN: rzpByN,
     rzpDuring, triggers:trg, pairEO, pairEOMax, useRZP, armSw, armMode, armPct, armSet, armForce,
     efEom, efRzp, efTrg, subLim:subLimE, qt: qtE, brk: brkE, ...drmLims };
   const FROM_OPTS = {
@@ -1065,7 +1068,7 @@ export default function DRFinderPlus(){
       loose: fromNow !== 'all' && !rzpNow ? kindsOf({ dr: drTries, xs: xsTries, ps: psTries, zc: zcTries }) : null,
       strict: rzpNow ? kindsOf({ dr: [drLimR], xs: [xsSet], ps: [psSet], zc: [zcSet] }) : null };
   }, [fromNow, rzpNow, ltab, A, res, raw, resScr, JSON.stringify(qtE), eoMax, rzpMax, drDepth, waEo, waRzp,
-      stepR, stepD, rzpS, drS, waRzpS, efRzpS, stepW, stepF, waTrg, waRzpOn, nissEO, rzpBefore, rzpBy, rzpByLen, rzpByN, rzpDuring, trg, armSw, armMode, armPct, armSet, JSON.stringify(armForce),
+      stepR, stepD, rzpS, drS, waRzpS, efRzpS, stepW, stepF, waTrg, waRzpOn, nissEO, niss68, rzpBefore, rzpBy, rzpByLen, rzpByN, rzpDuring, trg, armSw, armMode, armPct, armSet, JSON.stringify(armForce),
       pairEO, pairEOMax, useRZP, efEom, efRzp, efTrg, subLimE, xsKey, zcKey, JSON.stringify(psSet)]);
   const kindsAt = x => { if(!fromKinds) return null;
     return (fromKinds.strict || fromKinds.loose).get(x.goal + '|' + A.fmt(x)) || new Set(); };
@@ -1223,14 +1226,14 @@ export default function DRFinderPlus(){
     try{
       return A.verbalise(raw.list, { eo:eoMax, rzp:rzpMax, dr:drDepth, waEo, waRzp,
                                      stepR, stepD, rzpS, drS, waRzpS, efRzpS, stepW, stepF, waTrg, waUseRZP: waRzpOn,
-                                     nissEO, rzpBefore, rzpBeforeBy: rzpBy, rzpBeforeLen: rzpByLen, rzpBeforeN: rzpByN,
+                                     nissEO, niss68, rzpBefore, rzpBeforeBy: rzpBy, rzpBeforeLen: rzpByLen, rzpBeforeN: rzpByN,
                                      rzpDuring, triggers:trg, armSw, armMode, armPct, armSet, armForce,
                                      pairEO, pairEOMax, useRZP, eoFree,
                                      efEom, efRzp, efTrg, subLim:subLimE,
                                      edh, wrongAxis, qt: qtE, brk: brkE, span: spanE, ...drmLims }, raw.scramble);
     }catch(e){ return []; }
   }, [raw, A, JSON.stringify(qtE), JSON.stringify(drmLims), eoMax, rzpMax, drDepth, waEo, waRzp, stepR, stepD, rzpS, drS, waRzpS, efRzpS, stepW, stepF, waTrg, waRzpOn,
-      nissEO, rzpBefore, rzpBy, rzpByLen, rzpByN, rzpDuring, trg, armSw, armMode, armPct, armSet, JSON.stringify(armForce),
+      nissEO, niss68, rzpBefore, rzpBy, rzpByLen, rzpByN, rzpDuring, trg, armSw, armMode, armPct, armSet, JSON.stringify(armForce),
       pairEO, pairEOMax, useRZP, eoFree, efEom, efRzp, efTrg, subLimE, edh, wrongAxis, JSON.stringify(brkE), spanE]);
   // EO -> AR -> DR, read on its own (the other routes off), so its best is its own even
   // where a solution also reads as EDH
@@ -1239,12 +1242,12 @@ export default function DRFinderPlus(){
     try{
       return A.verbalise(raw.list, { eo:arE.max, rzp:rzpMax, dr:drDepth, waEo, waRzp,
                                      stepR, stepD, rzpS, drS, waRzpS, efRzpS, stepW, stepF, waTrg, waUseRZP: waRzpOn,
-                                     nissEO: arE.niss, rzpBefore, rzpDuring, triggers:trg, pairEO: arE.pair, pairEOMax: arE.pairMax, useRZP,
+                                     nissEO: arE.niss, niss68: arE.n68, rzpBefore, rzpDuring, triggers:trg, pairEO: arE.pair, pairEOMax: arE.pairMax, useRZP,
                                      eoFree: false, edh: false, wrongAxis: false,
                                      ar: true, arStep, arS, arMax, arBefore, arDuring,
                                      efEom, efRzp, efTrg, subLim:subLimE, qt: qtE, brk: brkE, span: spanE }, raw.scramble);
     }catch(e){ return []; }
-  }, [raw, A, arOn, JSON.stringify(qtE), arE.max, rzpMax, drDepth, stepD, drS, arE.niss, arE.pair, arE.pairMax, subLimE,
+  }, [raw, A, arOn, JSON.stringify(qtE), arE.max, rzpMax, drDepth, stepD, drS, arE.niss, arE.n68, arE.pair, arE.pairMax, subLimE,
       arStep, arS, arMax, arBefore, arDuring, JSON.stringify(brkE), spanE]);
   // the best pseudo DR reached from an EO, with its shortest finish; only the best is
   // shown, since the finish search is bounded by it and a +1 list would not be complete
@@ -1438,8 +1441,7 @@ export default function DRFinderPlus(){
     </section>
   ); };
   // the EO details dialog edits the EO of the family it was opened from
-  const eoD = openEO === 'ps' ? psE : openEO === 'zc' ? zcE : openEO === 'ar' ? arE
-            : { pair: pairEO, setPair: setPairEO, pairMax: pairEOMax, setPairMax: setPairEOMax };
+  const eoD = openEO === 'ps' ? psE : openEO === 'zc' ? zcE : openEO === 'ar' ? arE : eoS;
   const PS_CLS = ['4c4e', '3c2e', '4c2e', '7c8e'];   // the classes the pseudo DR RZP reads
   // RZP limits by DRM, in a trigger dialog: the mode (switching to "by DRM" starts every
   // class at the stage's limit, or at its own from before) and the per-row sliders
@@ -1470,9 +1472,9 @@ export default function DRFinderPlus(){
                   zcs: { trg: zcRS.trgE, set: zcRS.setTrg, name: 'DR-0cXe (Shiftable EO): triggers', ctl: laneCtl(zcRS, 4, TRK) } };
   const tD = TRG_T[openTrg] || TRG_T.dr;
   // the NISS dialog of one RZP lane, with the scramble's count of its first steps
-  const NISS_T = { psn: { r: psRN, name: 'pseudo DR (EO): NISS', o: { kind: 'eo', max: psE.max, niss: psE.niss, pair: psE.pair ? Math.min(5, psE.pairMax) : 0 } },
+  const NISS_T = { psn: { r: psRN, name: 'pseudo DR (EO): NISS', o: { kind: 'eo', max: psE.max, niss: psE.niss, pair: psE.pair ? Math.min(5, psE.pairMax) : 0, n68: psE.n68 } },
                    psz: { r: psRZ, name: 'pseudo DR (EO-0s8d): NISS', o: { kind: 'z', max: psEo0, niss: psNiss0 } },
-                   zce: { r: zcRE, name: 'DR-0cXe (EO): NISS', o: { kind: 'eo', max: zcE.max, niss: zcE.niss, pair: zcE.pair ? Math.min(5, zcE.pairMax) : 0 } },
+                   zce: { r: zcRE, name: 'DR-0cXe (EO): NISS', o: { kind: 'eo', max: zcE.max, niss: zcE.niss, pair: zcE.pair ? Math.min(5, zcE.pairMax) : 0, n68: zcE.n68 } },
                    zcs: { r: zcRS, name: 'DR-0cXe (Shiftable EO): NISS', o: { kind: 'sh', max: zcSh, niss: zcShNiss } } };
   const nD = NISS_T[openNiss];
   // the longest solution shown in Best solutions, the same for every family
@@ -2108,13 +2110,17 @@ export default function DRFinderPlus(){
         <div className="modal" onClick={e=>e.stopPropagation()}>
           <div className="modal-hd">
             <span>{nmT({ dr:'EO details', ps:'pseudo DR: EO details', zc:'DR-0cXe: EO details' }[openEO])}</span>
-            <button type="button" className="ghost" onClick={()=>{eoD.setPair(true);eoD.setPairMax(4);}}>Default</button>
+            <button type="button" className="ghost" onClick={()=>{eoD.setPair(true);eoD.setPairMax(4);eoD.setN68(true);}}>Default</button>
             <button type="button" className="mclose" aria-label="Close" onClick={()=>setOpenEO(false)}>&times;</button>
           </div>
           <div className="modal-body">
             <Check on={eoD.pair} onChange={eoD.setPair} help="eoDet">FB-type EO</Check>
             {eoD.pair && <Slider label="Max moves" value={eoD.pairMax} max={5}
                                color="var(--eo)" onChange={eoD.setPairMax}/>}
+            <div className="nis-sec"/>
+            <div className={eoD.niss ? '' : 'dis'}>
+              <Check on={eoD.n68} onChange={eoD.setN68} help="niss68">NISS EO with a 6- or 8-edge inverse part</Check>
+            </div>
           </div>
         </div>
       </div>)}
@@ -2131,7 +2137,7 @@ export default function DRFinderPlus(){
           <div className="modal-body">
             <NissBox before={rzpBefore} setBefore={setRzpBefore} by={rzpBy} setBy={setRzpBy} len={rzpByLen} setLen={setRzpByLen}
                      n={rzpByN} setN={setRzpByN} during={rzpDuring} setDuring={setRzpDuring}
-                     cnt={rzpBy === 'count' ? cntOf({ kind: 'eo', max: eoMax, niss: nissEO, pair: pairEO ? pairEOMax : 0 }) : null}/>
+                     cnt={rzpBy === 'count' ? cntOf({ kind: 'eo', max: eoMax, niss: nissEO, pair: pairEO ? pairEOMax : 0, n68: niss68 }) : null}/>
             <div className="nis-sec"/>
             <Check on={armSw} onChange={setArmSw} help="armSw">Switch by ARM + pairs</Check>
             <div className={'prow' + (armSw ? '' : ' dis')}><span>Rule</span>

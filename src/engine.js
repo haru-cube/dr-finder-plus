@@ -4662,6 +4662,13 @@ const LIMITS = { eo:4, rzp:5, dr:11, waEo:2, waRzp:3,
 
 // RZP limits by DRM: the RZP's class ("DR-4c4e", "3c2e 1fs", "(DR-0c4e)-4c4e" -> its
 // trigger's XcYe) picks its own limit from map, else the stage's limit (base)
+// NISS EO whose inverse part flips 6 or 8 edges (the normal part leaves 6 or 8 bad edges on
+// the EO axis), e.g. F (F R2 B), U F (F U B): kept unless the setting (n68 === false) is off
+function eoN68OK(X0, nm, ep, x, n68){
+  if(n68 !== false || !X0 || !ep[0] || !ep[1]) return true;
+  const b = C.badEdges(C.applySeq(X0, nm.slice(0, ep[0])), x);
+  return b !== 6 && b !== 8;
+}
 function drmKey(cls){ const m = String(cls == null ? '' : cls).match(/\d+c\d+e/g); return m ? m[m.length - 1] : null; }
 function rzL(map, cls, base){ if(!map) return base; const k = drmKey(cls); return k && map[k] != null ? map[k] : base; }
 function route(nm, im, drAxis, lim, X0){
@@ -4700,7 +4707,7 @@ function route(nm, im, drAxis, lim, X0){
     return true;
   };
   // the scramble's EOs within the EO limits, for 'before step by EO count'
-  const eoCnt = () => X0 ? eoCount(X0, { kind: 'eo', max: L.eo, niss: L.nissEO, pair: L.pairEO ? L.pairEOMax : 0 }) : 0;
+  const eoCnt = () => X0 ? eoCount(X0, { kind: 'eo', max: L.eo, niss: L.nissEO, pair: L.pairEO ? L.pairEOMax : 0, n68: L.niss68 }) : 0;
   // An EO that finishes on the two opposite faces of its own axis (F B, R L, U D) can be
   // given its own budget; when that option is off it just uses the ordinary EO limit.
   const pairEnd = (seq, ax) => {
@@ -4860,7 +4867,7 @@ function route(nm, im, drAxis, lim, X0){
     let best = null;
     for(const x of perp){
       const v = forAxis(x), ep = v.st.eoPos[x], e2 = ep[0] + ep[1];
-      if(e2 > eoBudget(x, ep) || !(L.nissEO || oneSided([0,0], ep)) || !eoOK(v, ep, x)) continue;
+      if(e2 > eoBudget(x, ep) || !(L.nissEO || oneSided([0,0], ep)) || !eoN68OK(X0, v.nm, ep, x, L.niss68) || !eoOK(v, ep, x)) continue;
       const nm2 = rotateStage(v.nm, drAxis), im2 = rotateStage(v.im, drAxis);
       const ap = [Math.max(ep[0], lq(nm2, drAxis)), Math.max(ep[1], lq(im2, drAxis))], at = ap[0] + ap[1];
       if(!(L.arStep !== false ? at - e2 <= (L.arS ?? 2) : at <= (L.arMax ?? 6))) continue;
@@ -4882,14 +4889,14 @@ function route(nm, im, drAxis, lim, X0){
         if(st.eo[x] > eoBudget(x, st.eoPos[x])) continue;
         const v = forAxis(x), ep = v.st.eoPos[x], e2 = ep[0] + ep[1];
         // no x quarter turn follows ep, so the EO the DR ends with is already there
-        if(e2 <= eoBudget(x, ep) && (L.nissEO || oneSided([0,0], ep))
+        if(e2 <= eoBudget(x, ep) && (L.nissEO || oneSided([0,0], ep)) && eoN68OK(X0, v.nm, ep, x, L.niss68)
            && drFits(e2))
           return { kind:'EO->DR', eoAxis:x, eo:e2, eoPos:ep,
                    mid:e2, midPos:ep, st:v.st, nm:v.nm, im:v.im, noRzp:true };
       }
     } else if(L.edh && eoAx !== null && eoAt <= eoBudget(eoAx, st.eoPos[eoAx])){
       const v = forAxis(eoAx), ep = v.st.eoPos[eoAx], e2 = ep[0] + ep[1];
-      if((L.nissEO || oneSided([0,0], ep)) && drFits(e2))
+      if((L.nissEO || oneSided([0,0], ep)) && eoN68OK(X0, v.nm, ep, eoAx, L.niss68) && drFits(e2))
         return { kind:'EO->DR', eoAxis:eoAx, eo:e2, eoPos:ep,
                  mid:e2, midPos:ep, st:v.st, nm:v.nm, im:v.im, noRzp:true };
     }
@@ -4906,7 +4913,7 @@ function route(nm, im, drAxis, lim, X0){
       const c2 = v.st.cands.find(d => d.side === c.side && d.len === c.len);
       if(!c2) continue;
       const ep = c2.eoAt[x], e2 = ep[0] + ep[1];
-      if(e2 > eoBudget(x, ep) || !(L.nissEO || oneSided([0,0], ep))) continue;
+      if(e2 > eoBudget(x, ep) || !(L.nissEO || oneSided([0,0], ep)) || !eoN68OK(X0, v.nm, ep, x, L.niss68)) continue;
       const mp = [Math.max(ep[0], c2.rzpPos[0]), Math.max(ep[1], c2.rzpPos[1])];
       const mt = mp[0] + mp[1];
       if(mt < e2 || !rzpFits(e2, mt, rzL(L.rzpDrm, c2.cls, L.rzp), rzL(L.rzpDrm, c2.cls, L.rzpS)) || !drFits(mt)
@@ -4941,7 +4948,7 @@ function route(nm, im, drAxis, lim, X0){
     if(best) return best;
   } else if(L.edh && eoAx !== null && eoAt <= eoBudget(eoAx, st.eoPos[eoAx])){
     const v = forAxis(eoAx), ep = v.st.eoPos[eoAx], e2 = ep[0] + ep[1];
-    if(e2 <= eoBudget(eoAx, ep) && (L.nissEO || oneSided([0,0], ep))){
+    if(e2 <= eoBudget(eoAx, ep) && (L.nissEO || oneSided([0,0], ep)) && eoN68OK(X0, v.nm, ep, eoAx, L.niss68)){
       // every trigger reading the cube agrees with, shortest RZP first
       const cs = X0 ? v.st.cands
                     : [{ rzpPos: v.st.rzpPos, cls: null }];
@@ -5294,8 +5301,9 @@ function psFinish(node, a, Labs, K, capF, qt){
 const EOC = new Map();
 function eoCount(X0, o){
   const kind = o.kind || 'eo', E = Math.max(0, o.max | 0), niss = !!o.niss;
+  const no68 = kind === 'eo' && o.n68 === false;     // NISS EOs leaving 6 or 8 bad edges on the normal side are left out
   const P = kind === 'eo' && o.pair ? Math.max(E, o.pair | 0) : E;
-  let key = kind + '|' + E + '|' + P + '|' + niss + '|';
+  let key = kind + '|' + E + '|' + P + '|' + niss + '|' + no68 + '|';
   for(let p = 0; p < 12; p++) key += X0.ep[p] + ',' + X0.eo[0][p] + X0.eo[1][p] + X0.eo[2][p] + ';';
   if(EOC.has(key)) return EOC.get(key);
   const MV = C.MOVES, NMV = MV.length;
@@ -5359,8 +5367,10 @@ function eoCount(X0, o){
     for(let c = 0; c < NC; c++){ const [e, k] = CB[c]; if(!ends(d, bax, bq, e)) continue;
       let u = 0; const o2 = 12 + 12 * e;
       for(let p = 0; p < 12; p++){ let b = T[o2 + p]; if(kind === 'z' && !(SL[k] >> p & 1)) b ^= 1; if(b) u |= 1 << T[p]; }
+      let pc = 0; if(no68 && d){ for(let t = u; t; t &= t - 1) pc++; }
       for(let lb = 0; lb + d <= P; lb++){
         if(!niss && lb && d) break;
+        if(no68 && lb && d && (pc === 6 || pc === 8)) break;
         const tot = lb + d, tb = cnt[c][lb];
         if(kind === 'eo'){
           if(tot <= E) total += tb[0][u] + tb[1][u];
@@ -6056,7 +6066,7 @@ function pseudoStaged(X0, lim, stageMax, totMax){
         const kinds = [];
         for(let e = 0; e < 3; e++){
           if((qn !== null && qn !== e) || (qi !== null && qi !== e)) continue;
-          if(okN && C.eoSolved(root, e)) kinds.push({ e, k: -1 });
+          if(okN && C.eoSolved(root, e) && (LN.n68N || !both || ![6, 8].includes(C.badEdges(Fnu, e)))) kinds.push({ e, k: -1 });
           if(ok0) for(let k = 0; k < 3; k++) if(k !== e && eo0s8d(root, e, k)) kinds.push({ e, k });
         }
         if(!kinds.length) continue;
@@ -6107,7 +6117,7 @@ function eo0s8d(st, e, k){
 // the pseudo route's EO limits; the old { eo, nissEO } form still works for both kinds
 function psLim(lim){
   return { eoN: lim.eoN != null ? lim.eoN : lim.eo, eo0: lim.eo0 != null ? lim.eo0 : lim.eo,
-           nissN: lim.nissN != null ? lim.nissN : !!lim.nissEO,
+           nissN: lim.nissN != null ? lim.nissN : !!lim.nissEO, n68N: lim.n68N !== false,
            niss0: lim.niss0 != null ? lim.niss0 : !!lim.nissEO,
            rzpOn: !!lim.rzpOn, rzp: lim.rzp != null ? lim.rzp : 5, rzpStep: !!lim.rzpStep,
            rzpS: lim.rzpS != null ? lim.rzpS : 1, rzpNiss: lim.rzpNiss !== false, rzpDrm: lim.rzpDrm || null,
@@ -6205,7 +6215,7 @@ function psRZP(c, LN, X0){
       if(LN.rzpStep ? mt - c.eo > rzL(LN.rzpDrm, TRIGGER_DRM[g], LN.rzpS) : mt > rzL(LN.rzpDrm, TRIGGER_DRM[g], LN.rzp)) continue;
       if(!LN.rzpNiss && mp[0] - c.ep[0] > 0 && mp[1] - c.ep[1] > 0) continue;
       if(!beforeOK(c.ep, mp, LN, () => !X0 ? 0 : eoCount(X0, c.k < 0
-          ? { kind: 'eo', max: LN.eoN, niss: LN.nissN, pair: LN.pair } : { kind: 'z', max: LN.eo0, niss: LN.niss0 }))) continue;
+          ? { kind: 'eo', max: LN.eoN, niss: LN.nissN, pair: LN.pair, n68: LN.n68N } : { kind: 'z', max: LN.eo0, niss: LN.niss0 }))) continue;
       if(mp[0] !== end[0] && mp[1] !== end[1]) continue;       // the rest on one side
       if(!best || mt < best.mt) best = { mp, mt, cls: TRIGGER_DRM[g], trig: tail.join(' ') };
     }
@@ -6276,6 +6286,7 @@ function psKinds(list, lim, scramble){
       const pairOK = o.k < 0 && LN.pair && pairTail(ep[0] ? nm.slice(0, ep[0]) : im.slice(0, ep[1]), o.e);
       if(eo > (o.k < 0 ? (pairOK ? Math.max(LN.eoN, LN.pair) : LN.eoN) : LN.eo0)) continue;
       if(!(o.k < 0 ? LN.nissN : LN.niss0) && !one(ep)) continue;
+      if(o.k < 0 && !eoN68OK(X0, nm, ep, o.e, LN.n68N)) continue;
       const at = S.compose(S.invert(C.applySeq(C.initState(), im.slice(0, ep[1]))),
                            C.applySeq(X0, nm.slice(0, ep[0])));
       if(!(o.k < 0 ? C.eoSolved(at, o.e) : eo0s8d(at, o.e, o.k))) continue;
@@ -6322,6 +6333,7 @@ function pseudoRoute(list, lim, scramble){
       const pairOK = o.k < 0 && LN.pair && pairTail(ep[0] ? nm.slice(0, ep[0]) : im.slice(0, ep[1]), o.e);
       if(eo > (o.k < 0 ? (pairOK ? Math.max(LN.eoN, LN.pair) : LN.eoN) : LN.eo0)) continue;
       if(!(o.k < 0 ? LN.nissN : LN.niss0) && !one([0, 0], ep)) continue;
+      if(o.k < 0 && !eoN68OK(X0, nm, ep, o.e, LN.n68N)) continue;
       const at = S.compose(S.invert(C.applySeq(C.initState(), im.slice(0, ep[1]))),
                            C.applySeq(X0, nm.slice(0, ep[0])));
       if(!(o.k < 0 ? C.eoSolved(at, o.e) : eo0s8d(at, o.e, o.k))) continue;
@@ -6516,7 +6528,7 @@ function zcRZP(c, a, set, X0){
       if(set.rzpStep ? mt - c.eo > rzL(set.rzpDrm, cls, set.rzpS) : mt > rzL(set.rzpDrm, cls, set.rzp)) continue;
       if(!set.rzpNiss && mp[0] - c.ep[0] > 0 && mp[1] - c.ep[1] > 0) continue;
       if(!beforeOK(c.ep, mp, set, () => !X0 ? 0 : eoCount(X0, c.sh
-          ? { kind: 'sh', max: set.shN, niss: set.shNiss } : { kind: 'eo', max: set.eoN, niss: set.nissN, pair: set.pair }))) continue;
+          ? { kind: 'sh', max: set.shN, niss: set.shNiss } : { kind: 'eo', max: set.eoN, niss: set.nissN, pair: set.pair, n68: set.n68N }))) continue;
       if(mp[0] !== end[0] && mp[1] !== end[1]) continue;       // the rest on one side
       if(!best || mt < best.mt) best = { mp, mt, cls, trig: tail.join(' ') };
     }
@@ -6548,6 +6560,7 @@ function zcRead(x, scramble, set){
       const pairOK = set.pair && pairTail(ep[0] ? nm.slice(0, ep[0]) : im.slice(0, ep[1]), o.e);
       if(eo > (pairOK ? Math.max(set.eoN, set.pair) : set.eoN)) continue;
       if(!set.nissN && !one(ep)) continue;
+      if(!eoN68OK(X0, nm, ep, o.e, set.n68N)) continue;
       if(!C.eoSolved(at, o.e)) continue;
     } else {
       if(eo > set.shN) continue;
