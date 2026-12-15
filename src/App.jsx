@@ -1,7 +1,7 @@
 // DR finder Plus — the page
 import { useState, useMemo, useEffect, useRef, Fragment } from "react";
 import { AX, CAP, CSS, LABEL, STOPPED, __scrQ, callEngine, engineWarm, laneOf, scrFill, scrMake, scrQSave, stopEngine } from "./worker.js";
-import { Branch, BrkOpts, CUBE_COL, Car, CellRange, Check, CountSwitch, CubeNet, DRM_DEF, DrmHd, EO_AX_ROWS, GearIcon, GroupRows, HELP_CFG, Help, LIM_PLUS, NAMES, NAME_OPTS, NissBox, NumIn, Opener, PREF_DEF, PREF_KEYS, PREF_PAGES, PREF_VER, PSec, RECON_SAMPLES, RZP_DEF, ReconPreview, Route, RzpStage, STAGE_C, Seg, Slider, SolCard, Stage, Switch, TRG_DEF_SET, TrgRows, coRead, copyText, drLabel, drmConv, drmKeyOf, drmMap, drmOwnN, drmT, drmTop, eoLabel, famLabel, fixDrm, fixTrg, fxNarrower, nMoves, nissSum, nmT, qtNarrower, reconSample, reconText, sepOf, useRzp } from "./controls.jsx";
+import { Branch, BrkOpts, CUBE_COL, Car, CellRange, Check, CountSwitch, CubeNet, DRM_DEF, DrmHd, EO_AX_ROWS, LazyFold, GearIcon, GroupRows, HELP_CFG, Help, LIM_PLUS, NAMES, NAME_OPTS, NissBox, NumIn, Opener, PREF_DEF, PREF_KEYS, PREF_PAGES, PREF_VER, PSec, RECON_SAMPLES, RZP_DEF, ReconPreview, Route, RzpStage, STAGE_C, Seg, Slider, SolCard, Stage, Switch, TRG_DEF_SET, TrgRows, coRead, copyText, drLabel, drmConv, drmKeyOf, drmMap, drmOwnN, drmT, drmTop, eoLabel, famLabel, fixDrm, fixTrg, fxNarrower, nMoves, nissSum, nmT, qtNarrower, reconSample, reconText, sepOf, useRzp } from "./controls.jsx";
 import { set__NAMES, set__HELP_CFG, set__LIM_PLUS } from "./controls.jsx";
 export default function DRFinderPlus(){
   const A = typeof window!=='undefined' ? window.__DRCORE : null;
@@ -2256,11 +2256,11 @@ export default function DRFinderPlus(){
                       <Seg small value={forceOf(cls)} onChange={v => setForce([cls], v)}
                            options={[['rule', 'Rule'], ['always', 'Always'], ['never', 'Never']]}/>
                     </div>
-                    {op && <div className={'arm-in' + (armForce[cls] ? ' dimmed' : '')}>
+                    <LazyFold open={op}><div className={'arm-in' + (armForce[cls] ? ' dimmed' : '')}>
                       {custom && <p className="note">Drag an ARM to the fewest pairs it switches at.</p>}
                       {tableOf(cls)}
                       {armMode === 'table' && !(A && A.ARM_RULES[cls]) && <p className="note">The table has no rule for this class, so it is not cut.</p>}
-                    </div>}
+                    </div></LazyFold>
                   </div>); })}
                 <p className="note">After the switch: DR-XcYe of the RZP. AR-XcYe: X corners whose DR-colour sticker faces the third axis, Y DR-slice edges in the third axis's slice. % is the chance of a DR in 6 moves or fewer. Always / Never: that class switches always / never, whatever its ARM and pairs (the rule is kept for the others).</p>
               </div>);
@@ -2328,7 +2328,7 @@ export default function DRFinderPlus(){
                     {mvCell(gr.label, lo, hi, v => putM(gr.subs, gr.e, v))}
                     <Seg small raw value={qv} onChange={v=>putQ(gr.subs, gr.e, true, v)} options={qtO(m)}/>
                   </div>
-                  {multi && open && (
+                  {multi && <LazyFold open={open}>
                     <div className="hq-sub">
                       {gr.e.map(e => { const v = A.subLimit(subLim, gr.subs[0], e), nm = gr.subs.map(n => n + ',' + e + 'e').join('/');
                         return (
@@ -2338,7 +2338,7 @@ export default function DRFinderPlus(){
                           <Seg small raw value={one(gr.subs.map(n => qtLook(qtSub, n, e)))}
                                onChange={x=>putQ(gr.subs, [e], false, x)} options={qtO(qtMinNE(gr.subs[0], e))}/>
                         </div>); })}
-                    </div>)}
+                    </div></LazyFold>}
                 </div>); })}
             </div>
             <p className="note">{dr ? 'Moves: the longest DR kept in each HTR subset. ' : ''}QT: the most quarter turns after the DR (the subset's least, +2, or any). Open a subset for one setting per bad-edge count.{dr ? '' : ' The table is the one in the DR tab\'s HTR subsets.'}</p>

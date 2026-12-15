@@ -27,6 +27,22 @@ export function DrmHd({ ctl }){
       <Seg small value={ctl.d.same ? 'same' : 'drm'} onChange={v => ctl.mode(v === 'same')}
            options={[['same', 'Same for all'], ['drm', 'Per DRM']]}/></div>);
 }
+// A list that folds open under its row: it slides open and shut (its height eases from 0)
+// instead of pushing the rows below in one jump.  Built on first opening and kept after,
+// so closing slides too; while shut it is inert (no focus, no clicks).
+export function LazyFold({ open, children }){
+  const [shown, setShown] = useState(open), [ex, setEx] = useState(open);
+  useEffect(() => {
+    if(!open){ setEx(false); return; }
+    setShown(true);
+    let id = requestAnimationFrame(() => { id = requestAnimationFrame(() => setEx(true)); });
+    return () => cancelAnimationFrame(id);
+  }, [open]);
+  return (
+    <div className={'lfold' + (ex ? ' open' : '')} inert={ex ? undefined : ''}>
+      <div className="lfold-in">{shown && children}</div>
+    </div>);
+}
 export function GroupRows({ items, trg, set, dis, lim }){
   const [open, setOpen] = useState({});
   const rows = [], at = {};
@@ -66,7 +82,7 @@ export function GroupRows({ items, trg, set, dis, lim }){
                         <span className="sub-v">{lim.plus ? '+' + v : v}</span>
                       </span></>; })()}
                 </div>
-                {open[k] && (
+                <LazyFold open={!!open[k]}>
                   <div className="trg trg-in">
                     {r.idx.map(i => (
                       <button type="button" key={i} className={'chip' + (trg[i] ? ' on' : '')} aria-pressed={!!trg[i]}
@@ -75,7 +91,8 @@ export function GroupRows({ items, trg, set, dis, lim }){
                         <span className="mv">{items[i].label}</span>
                         {items[i].k && <span className="k">{drmT(items[i].k)}</span>}
                       </button>))}
-                  </div>)}
+                  </div>
+                </LazyFold>
               </div>); })}
         </div>))}
     </div>);

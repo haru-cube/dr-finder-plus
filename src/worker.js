@@ -855,6 +855,12 @@ export const CSS = `
   .subrow .opener{min-width:0}
   .subrow .opener:disabled{cursor:default}
   .sub-nm{font-family:var(--mono);font-size:.82rem}
+  /* folding lists: the height eases open and shut; the page keeps room for a scrollbar */
+  .lfold{display:grid;grid-template-rows:0fr;transition:grid-template-rows .2s ease}
+  .lfold.open{grid-template-rows:1fr}
+  .lfold-in{min-height:0;overflow:hidden}
+  @media (prefers-reduced-motion:reduce){ .lfold{transition:none} }
+  .modal-body{scrollbar-gutter:stable}
   .hq{display:flex;flex-direction:column}
   .hq-row{display:grid;grid-template-columns:8.5rem minmax(0,1fr) auto;align-items:center;gap:.7rem;margin-top:.3rem}
   .hq-row.qo{grid-template-columns:minmax(0,1fr) auto}
