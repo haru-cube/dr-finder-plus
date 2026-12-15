@@ -77,9 +77,12 @@ export default function DRFinderPlus(){
   const spanSet = (f, v) => { if(f === 'dr'){ if(v.on !== undefined) setSpanOn(v.on); if(v.n !== undefined) setSpan(v.n); }
                               else setFspan(o => ({ ...o, [f]: { ...o[f], ...v } })); };
   // the same "Details" row as the DR stage of the DR tab (no switch on the row itself)
-  const spanOpener = f => (
-    <Opener label="Details" onClick={()=>setOpenSpan(f)}
-            count={spanGet(f).on ? <span className="cnt-s">{'from one RZP +' + spanGet(f).n}</span> : 'default'}/>);
+  const spanOpener = f => {
+    const parts = [];
+    if(spanGet(f).on) parts.push('from one RZP +' + spanGet(f).n);
+    if(f === 'ps' && psAfter !== 7) parts.push(psAfter ? 'from the EO +' + psAfter : 'from the EO off');
+    return <Opener label="Details" onClick={()=>setOpenSpan(f)}
+                   count={parts.length ? <span className="cnt-s">{parts.join(', ')}</span> : 'default'}/>; };
   // quarter turns allowed in every finish after a DR, by corner subset: 'min' (the lower
   // bound only), 'p2' (bound + 2) or 'any'
   // 0c0 and 4a1 by bad edges, as their lower bound depends on them; with the bound shown
@@ -186,7 +189,9 @@ export default function DRFinderPlus(){
   const [psEo0,setPsEo0]=useState(1), [psNiss0,setPsNiss0]=useState(false);
   // pseudo DR: the moves before the layer turns in its DR step, and the EO-first search's
   // moves after the EO (0 = off); both were fixed inside before (4 and 7)
-  const [psK,setPsK]=useState(4), [psAfter,setPsAfter]=useState(7);
+  const [psFixMode,setPsFixMode]=useState('plus'), [psFixLen,setPsFixLen]=useState(8), [psFixPlus,setPsFixPlus]=useState(4);
+  const [psAfter,setPsAfter]=useState(7);
+  const psFix = { mode: psFixMode, len: psFixLen, plus: psFixPlus };
   // DR-0cXe routes: EO -> DR-0cXe (the EO settings are the EDH ones) and Shiftable EO -> DR-0cXe
   const [zcOnR,setZcOnR]=useState(true), [openZc,setOpenZc]=useState(true);
   const [zcEoOn,setZcEoOn]=useState(true), [zcShOn,setZcShOn]=useState(true);
@@ -315,7 +320,7 @@ export default function DRFinderPlus(){
     c(setEoMax, 5); c(setRzpS, 2); c(setRzpMax, 7); c(setDrMax, 13);
     c(setWaEo, 2); c(setWaRzpS, 2); c(setWaRzp, 4); c(setEfEomRaw, 2); c(setEfRzpS, 2); c(setEfRzpRaw, 4);
     c(setXsSeo, 2); c(setXsRzpS, 2); c(setXsRzp, 4); c(setXsCoMax, 5); c(setXsFixLen, 7); c(setXsFixPlus, 2);
-    c(setArS, 3); c(setArMax, 7); c(setZcSh, 2); c(setZcDrLen, 8); c(setZcDrPlus, 2); c(setPsEo0, 2); c(setPairEOMax, 5); c(setPsK, 6); c(setPsAfter, 9);
+    c(setArS, 3); c(setArMax, 7); c(setZcSh, 2); c(setZcDrLen, 8); c(setZcDrPlus, 2); c(setPsEo0, 2); c(setPairEOMax, 5); c(setPsFixPlus, 6); c(setPsFixLen, 12); c(setPsAfter, 9);
     for(const X of [psEoX, zcEoX]) X.setO(o => ({ ...o, max: Math.min(o.max, 5), pairMax: Math.min(o.pairMax, 5) }));
     for(const [r, w] of [[zcRE, 7], [zcRS, 4], [psRN, 7], [psRZ, 4]]){ c(r.setS, 2); c(r.setMax, w);
       r.setDrm(o => drmConv(o, v => Math.min(v, r.step ? 2 : w))); }
@@ -354,7 +359,7 @@ export default function DRFinderPlus(){
     setStepR(true); setStepD(false); setRzpS(1); setDrS(6); setWaRzpS(1); setEfRzpS(1);
     setStepW(true); setStepF(true); setWaTrg([true, true, true]);
     setArOn(true); setArStep(true); setArS(1); setArMax(6); setArBefore(true); setArDuring(false);
-    setPsEo0(1); setPsNiss0(false); setPsK(4); setPsAfter(7);
+    setPsEo0(1); setPsNiss0(false); setPsFixMode('plus'); setPsFixLen(8); setPsFixPlus(4); setPsAfter(7);
     setZcOnR(true); setZcEoOn(true); setZcShOn(true); setZcSh(1); setZcShNiss(false);
     zcRE.reset(); zcRS.reset(); setZcOpenE(true); setZcOpenS(true);
     setZcDrMode('plus'); setZcDrLen(6); setZcDrPlus(1); setZcDrSep(true);
@@ -375,7 +380,7 @@ export default function DRFinderPlus(){
     armSw:[armSw,setArmSw], armMode:[armMode,setArmMode], armPct:[armPct,setArmPct], armThr:[armThr,setArmThr],
     subOn:[subOn,setSubOn], brkOn:[brkOn,setBrkOn], brkT:[brkT,setBrkT], spanOn:[spanOn,setSpanOn], span:[span,setSpan],
     fspan:[fspan,setFspan], qtSubF:[qtSubF,setQtSubAll], qtModeF:[qtModeF,v=>setQtModeF(v && typeof v === 'object' ? { xs:'after', ps:'after', zc:'after', ...v } : { xs:'after', ps:'after', zc:'after' })], useRZP:[useRZP,setUseRZP], stepR:[stepR,setStepR],
-    psEo0:[psEo0,setPsEo0], psNiss0:[psNiss0,setPsNiss0], psK:[psK,setPsK], psAfter:[psAfter,setPsAfter], zcOnR:[zcOnR,setZcOnR], zcEoOn:[zcEoOn,setZcEoOn],
+    psEo0:[psEo0,setPsEo0], psNiss0:[psNiss0,setPsNiss0], psFixMode:[psFixMode,setPsFixMode], psFixLen:[psFixLen,setPsFixLen], psFixPlus:[psFixPlus,setPsFixPlus], psAfter:[psAfter,setPsAfter], zcOnR:[zcOnR,setZcOnR], zcEoOn:[zcEoOn,setZcEoOn],
     zcShOn:[zcShOn,setZcShOn], zcSh:[zcSh,setZcSh], zcShNiss:[zcShNiss,setZcShNiss], zcDrMode:[zcDrMode,setZcDrMode],
     zcDrLen:[zcDrLen,setZcDrLen], zcDrPlus:[zcDrPlus,setZcDrPlus], zcDrSep:[zcDrSep,setZcDrSep], zcDrTrig:[zcDrTrig,setZcDrTrig],
     psLaneN:[psLaneN,setPsLaneN], psLaneZ:[psLaneZ,setPsLaneZ], xsOnR:[xsOnR,setXsOnR], xsCoOn:[xsCoOn,setXsCoOn],
@@ -416,7 +421,7 @@ export default function DRFinderPlus(){
     rzpBy: 'all', rzpByLen: 3, rzpByN: 50, armSw: false, armMode: 'sub7', armPct: 30, armThr: {},
     subOn: true, brkOn: false, brkT: BRK_DEF, spanOn: false, span: 1, fspan: FSPAN_DEF, qtSubF: QT_ALL_DEF(),
     qtModeF: { xs: 'after', ps: 'after', zc: 'after' }, useRZP: true, stepR: true,
-    psEo0: 1, psNiss0: false, psK: 4, psAfter: 7, zcOnR: true, zcEoOn: true, zcShOn: true, zcSh: 1, zcShNiss: false, zcDrMode: 'plus',
+    psEo0: 1, psNiss0: false, psFixMode: 'plus', psFixLen: 8, psFixPlus: 4, psAfter: 7, zcOnR: true, zcEoOn: true, zcShOn: true, zcSh: 1, zcShNiss: false, zcDrMode: 'plus',
     zcDrLen: 6, zcDrPlus: 1, zcDrSep: true, zcDrTrig: true, psLaneN: true, psLaneZ: true, xsOnR: true, xsCoOn: true,
     xsCoMax: 4, xsCoNiss: true, xsFixMode: 'plus', xsFixLen: 7, xsFixPlus: 1, xsFixSep: true, xsSeo: 1,
     xsRzpStep: true, xsRzp: 2, xsRzpS: 1, xsTrg: null, xsFeTrg: null, xsSeoNiss: true, xsRzpNiss: false,
@@ -562,7 +567,7 @@ export default function DRFinderPlus(){
   const psSet = { eoN: psE.max, eo0: psEo0, nissN: psE.niss, niss0: psNiss0, pairEO: psE.pair, pairEOMax: psE.pairMax,
                   ...psRN.plain(), trg: psRN.plain().trg, qt: qtPs,
                   lanes: { n: { on: psLaneN, ...psRN.plain() }, z: { on: psLaneZ, ...psRZ.plain() } }, span: spanOfF('ps'),
-                  psK, psAfter, brk: brkE };
+                  psFix, psAfter, brk: brkE };
   // Search runs everything that is switched on, whichever settings tab is open: the DR
   // routes (one DR search covers EDH, wrong-axis and EO-free), DR-Xs, pseudo DR and
   // DR-0cXe.  Each result is shown as soon as it is in.
@@ -1694,14 +1699,14 @@ export default function DRFinderPlus(){
           <Stage k="dr" name="pseudo DR">
             <Slider label="Max moves" value={lim.pseudo} max={CAP.pseudo} color="var(--dr)"
                     onChange={v=>setLim({...lim, pseudo:v})}/>
-            <div className="sub-lbl">Moves after the EO<Help k="psAfter" name="Moves after the EO"/></div>
-            <Slider label="Moves after the EO" value={psAfter} max={9} color="var(--dr)"
-                    show={v => v ? v : 'off'} onChange={setPsAfter}/>
             {spanOpener('ps')}
           </Stage>
           <Stage k="dr" name="DR">
-            <div className="sub-lbl">Moves before the layer turns<Help k="psK" name="Moves before the layer turns"/></div>
-            <Slider label="Moves before the layer turns" value={psK} max={6} color="var(--dr)" onChange={setPsK}/>
+            <Seg small value={psFixMode} onChange={setPsFixMode}
+                 options={[['len','max moves'],['plus','shortest +n']]}/>
+            {psFixMode === 'len'
+              ? <Slider label="Max moves" value={psFixLen} max={12} color="var(--dr)" onChange={v=>setPsFixLen(Math.max(4, v))}/>
+              : <Slider label="Moves over the shortest" value={psFixPlus} max={6} color="var(--dr)" plus onChange={setPsFixPlus}/>}
             {qtOpener('ps')}
           </Stage>
         </Route>)}
@@ -2331,7 +2336,7 @@ export default function DRFinderPlus(){
         <div className="modal" onClick={e=>e.stopPropagation()}>
           <div className="modal-hd">
             <span>{nmT(({ dr:'DR', xs:'DR-Xs', ps:'pseudo DR', zc:'DR-0cXe' })[openSpan])} details</span>
-            <button type="button" className="ghost" onClick={()=>spanSet(openSpan, { on: false, n: 1 })}>Default</button>
+            <button type="button" className="ghost" onClick={()=>{ spanSet(openSpan, { on: false, n: 1 }); if(openSpan === 'ps') setPsAfter(7); }}>Default</button>
             <button type="button" className="mclose" aria-label="Close" onClick={()=>setOpenSpan(false)}>&times;</button>
           </div>
           <div className="modal-body">
@@ -2340,6 +2345,12 @@ export default function DRFinderPlus(){
             <div className={spanGet(openSpan).on ? '' : 'dis'}>
               <Seg value={spanGet(openSpan).n} onChange={v=>spanSet(openSpan, { n: v })} options={[0, 1, 2, 3].map(n => [n, 'shortest +' + n])}/>
             </div>
+            {openSpan === 'ps' && <>
+              <div className="dsec-hd"><h3 className="chk-l">Search from the EO<Help k="psAfter" name="Search from the EO"/></h3>
+                <Switch on={psAfter > 0} onChange={v=>setPsAfter(v ? 7 : 0)} label="Search from the EO"/></div>
+              <div className={psAfter > 0 ? '' : 'dis'}>
+                <Slider label="Moves after the EO" value={psAfter || 7} max={9} min={1} color="var(--dr)" plus onChange={setPsAfter}/>
+              </div></>}
           </div>
         </div>
       </div>)}

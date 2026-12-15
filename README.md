@@ -37,7 +37,7 @@ Every RZP stage can be switched off (the EO, wrong-axis, RZP-Xs, pseudo DR and D
 
 Each RZP has a NISS row (next to Triggers) that opens its NISS settings: before step (the RZP starts on the other side from the EO), during step (the RZP itself uses both sides), and for DR the switch by ARM + pairs (sub-7 rate, the table from blog.uesyuu.com, or your own rule: drag each ARM to the fewest pairs it switches at, or to "never"). Before step can be decided by the EO: only after an EO of at most N moves, or only while the scramble has fewer than N EOs within the EO settings (the box shows the count for the scramble you typed; for Shiftable EO and EO-0s8d it counts those steps).
 
-pseudo DR has two limits of its own: Moves after the EO (besides the search up to Max moves, pseudo DRs are looked for from every EO within its limit, up to this many more moves; 0 = off) and, in its DR step, Moves before the layer turns.
+pseudo DR's DR step (the moves before its layer turns, and the layer turns) is set like DR-Xs's and DR-0cXe's: at most n moves, or the shortest + n. Its Details also hold Search from the EO: besides the search up to Max moves, pseudo DRs are looked for from every EO in its range, up to this many more moves.
 
 pseudo DR and DR-0cXe use the DR tab's EO settings unless their "Same as DR" is turned off.
 

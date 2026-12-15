@@ -5949,6 +5949,13 @@ function feStill(x, scramble, goal, fx, qt, qt0){
 }
 
 const PS_K = 4;
+// pseudo DR's DR step setting ({ mode: 'len' | 'plus', len, plus }) as the layer part's
+// moves for layer L: the layer turns take 4 moves (6 for layer FB-RL "R L F B R L")
+const PSX_DEF = { mode: 'plus', len: 8, plus: 4 };
+function psKOf(fx, L){
+  const f = fx || PSX_DEF, q = PSEUDO_GEN[L] ? PSEUDO_GEN[L].split(' ').length : 4;
+  return f.mode === 'len' ? Math.max(0, (f.len != null ? f.len : 8) - q) : (f.plus != null ? f.plus : PS_K);
+}
 // candidates kept from the EO-first search: all of them (a cap of 3000 dropped the longer
 // roots' candidates, so with EO 5 a better route could be lost; the settings' range is
 // searched in full)
@@ -6399,15 +6406,17 @@ function pseudoRoute(list, lim, scramble){
   // early); each candidate is then asked only to beat the best so far, which loses nothing.
   list2.forEach((c, i) => { c.est = tryOne(c, 1, 1); prSet(0.3 + 0.2 * (i + 1) / list2.length); });
   const ranked = list2.slice().sort((u, v) => u.est - v.est || u.p - v.p);
-  const K = lim.psK != null ? lim.psK : PS_K;      // the layer part's moves (a setting)
-  list2.length && ranked.forEach((c, i) => { tryOne(c, K); prSet(0.5 + 0.5 * (i + 1) / ranked.length); });
+  // the DR step (layer part + layer turns): at most len moves, or the shortest (the layer
+  // turns alone) + plus; either way a bound on the layer part's moves
+  const K = c => psKOf(lim.psFix, c.Lb);
+  list2.length && ranked.forEach((c, i) => { tryOne(c, K(c)); prSet(0.5 + 0.5 * (i + 1) / ranked.length); });
   // DR-breaking, once the best is known: each route's shortest DR-move finish within the
   // best + BRK_SL (its DR, from the layer turns) gets a breaking finish if that is shorter
   if(BRKP && best) for(const c of ranked){
     const sav = c.sav ?? (c.sav = 2 * blk(c.nm) + 2 * blk(c.im));
     const capF = best.total - c.p + sav;
     if(capF < 0) continue;
-    const g = psFinishMemo(scramble, c.node, c.a, c.Lb, K, capF, lim.qt);
+    const g = psFinishMemo(scramble, c.node, c.a, c.Lb, K(c), capF, lim.qt);
     if(!g) continue;
     const drNode = C.applySeq(c.node, g.toDR), dom = S.toDomino(drNode, g.drAxis);
     const nm2 = c.nm.concat(g.toDR);
@@ -6874,7 +6883,7 @@ function rowFinish(x, scramble, g, o = {}){
     }
     const X0 = C.applySeq(C.initState(), C.parseScramble(scramble));
     const node = frameNode(X0, x.nm, x.im);
-    const f = psFinish(node, x.axis, x.layer, o.psSet && o.psSet.psK != null ? o.psSet.psK : PS_K, 30, o.qt);
+    const f = psFinish(node, x.axis, x.layer, psKOf(o.psSet && o.psSet.psFix, x.layer), 30, o.qt);
     if(!f) return null;
     // the row, its DR, then the finish written as in Best solutions
     const drNode = C.applySeq(node, f.toDR), h = htrOf(drNode, f.drAxis);
