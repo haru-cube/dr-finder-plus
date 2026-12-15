@@ -817,6 +817,7 @@ export const CSS = `
   .arm-in{margin:.35rem 0 .6rem .8rem}
   .arm-row{display:grid;grid-template-columns:1fr auto;align-items:center;gap:.6rem}
   .arm-in > .note{margin:0 0 .3rem}
+  .drm-hd{margin-bottom:.4rem}
   .trg-row{display:grid;grid-template-columns:minmax(6.5rem,8.5rem) auto auto 1fr;align-items:center;gap:.6rem;margin-top:.3rem}
   .trg-row .opener{min-width:0}
   .trg-row.off .opener .cnt{color:var(--dim)}

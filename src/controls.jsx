@@ -20,6 +20,13 @@ export function stageOf(lab){
 // Trigger settings: one row per length and DRM with a switch for all of its triggers;
 // pressing the row opens its triggers, each with its own on/off.  items[i]: { label, drm,
 // n, k? } (k: a note on the chip); dis(i): one this use cannot take (shown, not switchable)
+// the head of a trigger dialog: one RZP limit for every DRM, or a limit set DRM by DRM
+export function DrmHd({ ctl }){
+  return (
+    <div className="dsec-hd drm-hd"><span className="chk-l"><span>RZP limit</span><Help k="rzpDrm" name="RZP limit"/></span>
+      <Seg small value={ctl.d.same ? 'same' : 'drm'} onChange={v => ctl.mode(v === 'same')}
+           options={[['same', 'Same for all'], ['drm', 'Per DRM']]}/></div>);
+}
 export function GroupRows({ items, trg, set, dis, lim }){
   const [open, setOpen] = useState({});
   const rows = [], at = {};
@@ -159,7 +166,7 @@ export const HELP = {
          'shortest +1: from an RZP with a 9-move DR, an 11-move DR is not used'],
   seo: ['Start from a slice EO, then RZP-Xs and a trigger make the DR-Xs (as EO → RZP → DR).'],
   seoNiss: ['Allow the slice EO to use both sides.'],
-  rzpDrm: ['Same as RZP: one limit, the RZP\'s, for every trigger. By DRM: each DRM (the RZP\'s class, 4c4e, 3c2e, …) has its own limit, counted as the RZP stage counts (whole solution or per step). Rows of the same DRM share one value, so moving one moves the others.'],
+  rzpDrm: ['Same for all: every trigger takes the RZP stage\'s limit. Per DRM: each DRM (the RZP\'s class, 4c4e, 3c2e, …) takes the stage\'s limit (Same as RZP) or one of its own (By DRM), counted as the RZP stage counts (whole solution or per step). Rows of the same DRM share it.'],
   psAfter: ['Besides the search up to Max moves, pseudo DRs are also looked for from every EO (and EO-0s8d) in its range: up to this many more moves, without a quarter turn on the EO axis. These can be longer than Max moves. Each move more takes several times longer.'],
   qtMode: ['from …: the quarter turns of every DR move from the DR type on are held to the limit of its own subset; the slice of a slice fix (R L\'), the layer turns of a pseudo DR (R L U D) and the DR-0cXe trigger (R U2 D2 L) are not counted. after DR: only the finish after the DR, against the DR\'s subset.',
     "4b2-1s (4b2,2e), min qt: (DR moves 1) R L' (DR moves 2) with 2 qt in all"],
@@ -227,7 +234,7 @@ export const HELP_JA = {
   span: "同じ RZP から見つかる DR バリエーションのうち、そこからの最短の DR + n 手までだけを採用します。+1で設定されているとき、+2手バリエーションは採用しません。",
   seo: 'Slice EO から始め、RZP-Xs とトリガーで DR-Xs にします（EO → RZP → DR と同じ形）。',
   seoNiss: 'Slice EO で両側の手を使ってよいことにします。',
-  rzpDrm: 'Same as RZP：すべてのトリガーに RZP の手数制限を使います。By DRM：DRM（RZP のクラス。4c4e、3c2e など）ごとに手数制限を決めます。数え方は RZP の段階と同じ（whole solution / per step）。同じ DRM の行は同じ値で、1つを動かすとほかも動きます。',
+  rzpDrm: 'Same for all：すべてのトリガーに RZP の段階の手数制限を使います。Per DRM：DRM（RZP のクラス。4c4e、3c2e など）ごとに、RZP の段階の手数（Same as RZP）か、その DRM だけの手数（By DRM）を選びます。数え方は RZP の段階と同じ（whole solution / per step）。同じ DRM の行は同じ設定です。',
   psAfter: 'Max moves までの探索とは別に、範囲内の EO（と EO-0s8d）から、EO 軸の1/4回転を使わずにこの手数まで進めて pseudo DR を探します。Max moves より長い pseudo DR も見つかります。1手増やすと数倍の時間がかかります。',
   qtMode: 'from …：DR類になった時からの DR の手の QT を、その DR類の subset の上限で数えます（slice fix の R L\'、pseudo DR の層の手、DR-0cXe のトリガーは数えない）。after DR：DR にした後の仕上げの QT を、その DR の subset で数えます。',
   seoNissLim: '両側に手のある Slice EO は、Max moves の代わりにこの上限を使います。misoriented でもあるときは、両方の上限を守ります。',
@@ -347,16 +354,17 @@ export function fixTrg(a){
 }
 // RZP limits by DRM: "same" (the stage's limit for every class) or one limit per DRM
 // (XcYe), in the stage's own count (whole solution or per step)
-// m holds the DRMs with a limit of their own; every other DRM takes the stage's limit
-// (same: true when m is empty).  A save from the one-switch version with "same" on is m = {}.
+// same: one limit, the stage's, for every DRM (the switch at the top of the trigger dialog);
+// otherwise m holds the DRMs with a limit of their own and every other DRM takes the stage's.
+// m is kept while "same" is on, so switching back brings the DRMs' own limits back.
 export const DRM_DEF = { same: true, m: {} };
-export const fixDrm = v => v && typeof v === 'object' && v.m && typeof v.m === 'object' && v.same === false && Object.keys(v.m).length
-  ? { same: false, m: { ...v.m } } : DRM_DEF;
-export const drmMap = d => !d || !Object.keys(d.m || {}).length ? null : d.m;
-export const drmOwn = m => ({ same: !Object.keys(m).length, m });
+export const fixDrm = v => v && typeof v === 'object' && v.m && typeof v.m === 'object'
+  ? { same: v.same !== false, m: { ...v.m } } : DRM_DEF;
+export const drmMap = d => !d || d.same || !Object.keys(d.m || {}).length ? null : d.m;
+export const drmOwnN = d => d && !d.same ? Object.keys(d.m || {}).length : 0;
 export const drmKeyOf = c => { const m = String(c == null ? '' : c).match(/\d+c\d+e/g); return m ? m[m.length - 1] : String(c); };
 // the deepest any class may go (a search bound), and the same map with each value changed
-export const drmTop = (d, base) => d && Object.keys(d.m || {}).length ? Math.max(base, ...Object.values(d.m)) : base;
+export const drmTop = (d, base) => drmOwnN(d) ? Math.max(base, ...Object.values(d.m)) : base;
 export const drmConv = (d, f) => ({ ...d, m: Object.fromEntries(Object.entries(d.m).map(([k, v]) => [k, f(v)])) });
 export function useRzp(d = RZP_DEF, trgDef = null){
   const [on, setOn] = useState(d.on), [step, setStep] = useState(d.step);
@@ -419,7 +427,7 @@ export function RzpStage({ r, eoTop, off, onTrg, onNiss, wMax = 7, sMax = 2 }){
     r.setDrm(o => drmConv(o, f));
     r.setStep(v);
   };
-  const byD = false, nOwn = Object.keys(r.drm.m).length;
+  const byD = false, nOwn = drmOwnN(r.drm);
   return (
     <Stage k="rzp" name="RZP" off={off || !r.on} right={<Switch on={r.on} onChange={r.setOn} label="RZP"/>}>
       <div className={'stack' + (r.on ? '' : ' dis')}>

@@ -1,7 +1,7 @@
 // DR finder Plus — the page
 import { useState, useMemo, useEffect, useRef, Fragment } from "react";
 import { AX, CAP, CSS, LABEL, STOPPED, __scrQ, callEngine, engineWarm, laneOf, scrFill, scrMake, scrQSave, stopEngine } from "./worker.js";
-import { Branch, BrkOpts, CUBE_COL, Car, CellRange, Check, CountSwitch, CubeNet, DRM_DEF, EO_AX_ROWS, GearIcon, GroupRows, HELP_CFG, Help, LIM_PLUS, NAMES, NAME_OPTS, NissBox, NumIn, Opener, PREF_DEF, PREF_KEYS, PREF_PAGES, PREF_VER, PSec, RECON_SAMPLES, RZP_DEF, ReconPreview, Route, RzpStage, STAGE_C, Seg, Slider, SolCard, Stage, Switch, TRG_DEF_SET, TrgRows, coRead, copyText, drLabel, drmConv, drmKeyOf, drmMap, drmOwn, drmT, drmTop, eoLabel, famLabel, fixDrm, fixTrg, fxNarrower, nMoves, nissSum, nmT, qtNarrower, reconSample, reconText, sepOf, useRzp } from "./controls.jsx";
+import { Branch, BrkOpts, CUBE_COL, Car, CellRange, Check, CountSwitch, CubeNet, DRM_DEF, DrmHd, EO_AX_ROWS, GearIcon, GroupRows, HELP_CFG, Help, LIM_PLUS, NAMES, NAME_OPTS, NissBox, NumIn, Opener, PREF_DEF, PREF_KEYS, PREF_PAGES, PREF_VER, PSec, RECON_SAMPLES, RZP_DEF, ReconPreview, Route, RzpStage, STAGE_C, Seg, Slider, SolCard, Stage, Switch, TRG_DEF_SET, TrgRows, coRead, copyText, drLabel, drmConv, drmKeyOf, drmMap, drmOwnN, drmT, drmTop, eoLabel, famLabel, fixDrm, fixTrg, fxNarrower, nMoves, nissSum, nmT, qtNarrower, reconSample, reconText, sepOf, useRzp } from "./controls.jsx";
 import { set__NAMES, set__HELP_CFG, set__LIM_PLUS } from "./controls.jsx";
 export default function DRFinderPlus(){
   const A = typeof window!=='undefined' ? window.__DRCORE : null;
@@ -1408,12 +1408,14 @@ export default function DRFinderPlus(){
   // class at the stage's limit, or at its own from before) and the per-row sliders
   // RZP limits by DRM, in a trigger dialog: each DRM takes the stage's limit or has its own
   // (which starts at the stage's); rows of the same DRM share it
-  const drmCtl = (d, setD, base, plus, max) => ({ d, lim: { max, plus,
-    own: k => d.m[drmKeyOf(k)] != null,
-    get: k => { const v = d.m[drmKeyOf(k)]; return v != null ? v : base; },
-    setOwn: (k, on) => setD(o => { const m = { ...o.m }, kk = drmKeyOf(k);
-      if(on) m[kk] = Math.min(base, max); else delete m[kk]; return drmOwn(m); }),
-    set: (k, v) => setD(o => drmOwn({ ...o.m, [drmKeyOf(k)]: v })) } });
+  const drmCtl = (d, setD, base, plus, max) => ({ d,
+    mode: same => setD(o => ({ ...o, same })),
+    lim: d.same ? null : { max, plus,
+      own: k => d.m[drmKeyOf(k)] != null,
+      get: k => { const v = d.m[drmKeyOf(k)]; return v != null ? v : base; },
+      setOwn: (k, on) => setD(o => { const m = { ...o.m }, kk = drmKeyOf(k);
+        if(on) m[kk] = Math.min(base, max); else delete m[kk]; return { ...o, m }; }),
+      set: (k, v) => setD(o => ({ ...o, m: { ...o.m, [drmKeyOf(k)]: v } })) } });
   const laneCtl = (r, wMax, keys) => drmCtl(r.drm, r.setDrm, r.step ? r.s : r.max, r.step, (r.step ? 2 : wMax) + P1, keys);
   const TRK = A ? A.TRIGGER_DRM : [];
   const ctlDr = drmCtl(rzpDrm, setRzpDrm, stepR ? rzpS : rzpMax, stepR, (stepR ? 2 : 7) + P1, TRK);
@@ -1422,7 +1424,7 @@ export default function DRFinderPlus(){
   const ctlXs = drmCtl(xsRzpDrm, setXsRzpDrm, xsRzpStep ? xsRzpS : xsRzp, xsRzpStep, (xsRzpStep ? 2 : 4) + P1,
                        [...TRK, ...(A ? A.XS_FE_CLASS : [])]);
   const byDrm = d => false;           // (the stage's limit stays for the DRMs without their own)
-  const drmNote = d => { const n = Object.keys(d.m).length; return n ? <span className="cnt-s"> · {n} by DRM</span> : null; };
+  const drmNote = d => { const n = drmOwnN(d); return n ? <span className="cnt-s"> · {n} by DRM</span> : null; };
   // the trigger dialog: the DR tab's set or one RZP lane's own
   const TRG_T = { dr: { trg, set: setTrg, name: 'DR triggers', ctl: ctlDr },
                   psn: { trg: psRN.trgE, set: psRN.setTrg, name: 'pseudo DR (EO): triggers', ps: true, ctl: laneCtl(psRN, 7, PS_CLS) },
@@ -2018,6 +2020,7 @@ export default function DRFinderPlus(){
             <button type="button" className="mclose" aria-label="Close" onClick={()=>setOpenXsT(false)}>&times;</button>
           </div>
           <div className="modal-body pref">
+            <DrmHd ctl={ctlXs}/>
             <h3>DR triggers</h3>
             <TrgRows trg={xsTrgE} set={setXsTrg} lim={ctlXs.lim}/>
             <h3>{nmT('DR-Xs triggers')}</h3>
@@ -2427,6 +2430,7 @@ export default function DRFinderPlus(){
             <button type="button" className="mclose" aria-label="Close" onClick={()=>setOpenEF(false)}>&times;</button>
           </div>
           <div className="modal-body">
+            <DrmHd ctl={ctlEf}/>
             <GroupRows trg={efTrg} set={setEfTrg} lim={ctlEf.lim}
                        items={EF.map(r => ({ label: r.t.join(', '), drm: r.rzp.split(' ')[0], n: Math.min(...r.t.map(nMoves)), k: r.rzp }))}/>
           </div>
@@ -2449,6 +2453,7 @@ export default function DRFinderPlus(){
             <button type="button" className="mclose" aria-label="Close" onClick={()=>setOpenWaT(false)}>&times;</button>
           </div>
           <div className="modal-body">
+            <DrmHd ctl={ctlWa}/>
             <GroupRows trg={waTrg} set={setWaTrg} lim={ctlWa.lim}
                        items={WAG.map(g => ({ label: g.t, drm: g.rzp.replace(/^DR-/, '').split(' ')[0], n: nMoves(g.t), k: g.rzp.replace(/^DR-/, '') }))}/>
           </div>
@@ -2489,6 +2494,7 @@ export default function DRFinderPlus(){
             <button type="button" className="mclose" aria-label="Close" onClick={()=>setOpenTrg(false)}>&times;</button>
           </div>
           <div className="modal-body">
+            <DrmHd ctl={tD.ctl}/>
             <TrgRows trg={tD.trg} set={tD.set} dis={tD.ps ? (i => !PS_CLS.includes(TRGDRM[i])) : null} lim={tD.ctl.lim}/>
           </div>
         </div>
