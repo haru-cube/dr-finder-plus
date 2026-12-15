@@ -4654,6 +4654,10 @@ const LIMITS = { eo:4, rzp:5, dr:11, waEo:2, waRzp:3,
                         eoFree:false, efEom:2, efRzp:3, efTrg:null,
                         edh:true, wrongAxis:true };
 
+// RZP limits by DRM: the RZP's class ("DR-4c4e", "3c2e 1fs", "(DR-0c4e)-4c4e" -> its
+// trigger's XcYe) picks its own limit from map, else the stage's limit (base)
+function drmKey(cls){ const m = String(cls == null ? '' : cls).match(/\d+c\d+e/g); return m ? m[m.length - 1] : null; }
+function rzL(map, cls, base){ if(!map) return base; const k = drmKey(cls); return k && map[k] != null ? map[k] : base; }
 function route(nm, im, drAxis, lim, X0){
   let L = Object.assign({}, LIMITS, lim || {});
   const perp = [0, 1, 2].filter(a => a !== drAxis);
@@ -4762,7 +4766,7 @@ function route(nm, im, drAxis, lim, X0){
           const tn = EOFREE_T_OF.get(tail);
           found = { row: EOFREE[ri], pos, len: pos[0] + pos[1], side, lab, trig: (tn && tn.get(ri)) || EOFREE[ri].t[0] }; }
       }
-    if(found && (SF || found.len <= L.efRzp) && drFits(found.len)){
+    if(found && (SF || found.len <= rzL(L.efRzpDrm, found.row.rzp, L.efRzp)) && drFits(found.len)){
       // The EOM is the EO-XsYd of one of the two axes off the DR axis.  The moves from the
       // EOM to the RZP are that axis's EO moves, which leave its label as it is, so the EOM
       // ends - like an EO - at the last quarter turn on that axis before the RZP, on each
@@ -4793,7 +4797,7 @@ function route(nm, im, drAxis, lim, X0){
         if(!ep || q[0] + q[1] < ep[0] + ep[1]){ ep = q; eoLab = lab; eoAx = x; }
       }
       if(ep && ep[0] + ep[1] <= L.efEom
-         && (!SF || found.len - (ep[0] + ep[1]) <= L.efRzpS))
+         && (!SF || found.len - (ep[0] + ep[1]) <= rzL(L.efRzpDrm, found.row.rzp, L.efRzpS)))
         return { kind:'EO-free', eoAxis:drAxis, eo:ep[0] + ep[1], eoPos:ep, eomLab:eoLab, eomAx:eoAx,
                  mid:found.len, midPos:found.pos,
                  st, eoFree:found.row, efTrig:found.trig };
@@ -4899,7 +4903,7 @@ function route(nm, im, drAxis, lim, X0){
       if(e2 > eoBudget(x, ep) || !(L.nissEO || oneSided([0,0], ep))) continue;
       const mp = [Math.max(ep[0], c2.rzpPos[0]), Math.max(ep[1], c2.rzpPos[1])];
       const mt = mp[0] + mp[1];
-      if(mt < e2 || !rzpFits(e2, mt, L.rzp, L.rzpS) || !drFits(mt)
+      if(mt < e2 || !rzpFits(e2, mt, rzL(L.rzpDrm, c2.cls, L.rzp), rzL(L.rzpDrm, c2.cls, L.rzpS)) || !drFits(mt)
          || !rzpOK(ep, mp) || !oneSided(mp, v.end)) continue;
       // the class at the RZP boundary is the trigger's, and the EO there is settled by the
       // trigger alone (see trigClass / trigKeepsEO)
@@ -4937,7 +4941,7 @@ function route(nm, im, drAxis, lim, X0){
         const mt = mp[0] + mp[1];
         // the DR stage itself never switches sides: once the RZP is settled the rest of
         // the solution has to live on one side, otherwise the RZP was not really finished
-        if(mt >= e2 && rzpFits(e2, mt, L.rzp, L.rzpS) && drFits(mt)
+        if(mt >= e2 && rzpFits(e2, mt, rzL(L.rzpDrm, c.cls, L.rzp), rzL(L.rzpDrm, c.cls, L.rzpS)) && drFits(mt)
            && rzpOK(ep, mp) && oneSided(mp, v.end)
            && (!c.cls || clsAt(v, mp) === c.cls))
           return { kind:'EO->RZP', eoAxis:eoAx, eo:e2, eoPos:ep, mid:mt, midPos:mp,
@@ -4975,7 +4979,8 @@ function route(nm, im, drAxis, lim, X0){
       const ep = c2.waPos, e2 = ep[0] + ep[1];
       const mp = [Math.max(ep[0], c2.wrzpPos[0]), Math.max(ep[1], c2.wrzpPos[1])];
       const mt = mp[0] + mp[1];
-      if(e2 <= L.waEo && mt >= e2 && rzpFits(e2, mt, L.waRzp, L.waRzpS, SW) && drFits(mt)
+      const wc = WA_GROUPS[c2.grp] ? WA_GROUPS[c2.grp].rzp : null;
+      if(e2 <= L.waEo && mt >= e2 && rzpFits(e2, mt, rzL(L.waRzpDrm, wc, L.waRzp), rzL(L.waRzpDrm, wc, L.waRzpS), SW) && drFits(mt)
          && (L.nissEO || oneSided([0,0], ep)) && rzpOK(ep, mp) && oneSided(mp, v.end)
          )
         return { kind:'wrong-axis EO->RZP', eoAxis:drAxis, eo:e2, eoPos:ep,
@@ -5586,7 +5591,7 @@ function xsRead(x, scramble, lim){
             const eo = ep2[0] + ep2[1], rz = rp[0] + rp[1];
             if(!seoFits(L, eo, ep2, FE.sEO(stAt(A, B, ep2[0], ep2[1]), d, e) < 0)) continue;
             if(!L.seoNiss && ep2[0] && ep2[1]) continue;
-            if(L.rzpStep ? rz - eo > L.rzpS : rz > L.rzp) continue;
+            if(L.rzpStep ? rz - eo > rzL(L.rzpDrm, want, L.rzpS) : rz > rzL(L.rzpDrm, want, L.rzp)) continue;
             if(!L.rzpNiss && rp[0] > ep2[0] && rp[1] > ep2[1]) continue;
             if(L.drStep && L.drS && L.drS[x.goal] != null
                && A0.length + B0.length - rz > L.drS[x.goal]) continue;
@@ -6065,7 +6070,7 @@ function psLim(lim){
            nissN: lim.nissN != null ? lim.nissN : !!lim.nissEO,
            niss0: lim.niss0 != null ? lim.niss0 : !!lim.nissEO,
            rzpOn: !!lim.rzpOn, rzp: lim.rzp != null ? lim.rzp : 5, rzpStep: !!lim.rzpStep,
-           rzpS: lim.rzpS != null ? lim.rzpS : 1, rzpNiss: lim.rzpNiss !== false,
+           rzpS: lim.rzpS != null ? lim.rzpS : 1, rzpNiss: lim.rzpNiss !== false, rzpDrm: lim.rzpDrm || null,
            rzpBefore: lim.rzpBefore !== false, rzpBeforeBy: lim.rzpBeforeBy, rzpBeforeLen: lim.rzpBeforeLen, rzpBeforeN: lim.rzpBeforeN,
            trg: lim.trg || null,
            // the EDH option: a normal EO ending on the two faces of its axis (F B) may
@@ -6080,10 +6085,10 @@ function psLane(LN, k){
   const L = LN.lanes && LN.lanes[k < 0 ? 'n' : 'z'];
   const by = S => ({ rzpBeforeBy: S.rzpBeforeBy || 'all', rzpBeforeLen: S.rzpBeforeLen, rzpBeforeN: S.rzpBeforeN });
   if(!L) return { on: true, rzpOn: LN.rzpOn, rzp: LN.rzp, rzpStep: LN.rzpStep, rzpS: LN.rzpS, rzpNiss: LN.rzpNiss,
-                  rzpBefore: LN.rzpBefore !== false, ...by(LN) };
+                  rzpBefore: LN.rzpBefore !== false, rzpDrm: LN.rzpDrm || null, ...by(LN) };
   return { on: L.on !== false, rzpOn: !!L.rzpOn, rzp: L.rzp != null ? L.rzp : 5, rzpStep: !!L.rzpStep,
            rzpS: L.rzpS != null ? L.rzpS : 1, rzpNiss: L.rzpNiss !== false, rzpBefore: L.rzpBefore !== false, ...by(L),
-           ...(L.trg ? { trg: L.trg } : {}) };
+           rzpDrm: L.rzpDrm || null, ...(L.trg ? { trg: L.trg } : {}) };
 }
 // does seq end on two opposite-face quarter turns of axis ax (F B, R L', ...)?
 function pairTail(seq, ax){
@@ -6157,7 +6162,7 @@ function psRZP(c, LN, X0){
       const mp = [Math.max(c.ep[0], rp[0]), Math.max(c.ep[1], rp[1])];
       const mt = mp[0] + mp[1];
       if(mp[0] > cut[0] || mp[1] > cut[1]) continue;           // EO runs into the trigger
-      if(LN.rzpStep ? mt - c.eo > LN.rzpS : mt > LN.rzp) continue;
+      if(LN.rzpStep ? mt - c.eo > rzL(LN.rzpDrm, TRIGGER_DRM[g], LN.rzpS) : mt > rzL(LN.rzpDrm, TRIGGER_DRM[g], LN.rzp)) continue;
       if(!LN.rzpNiss && mp[0] - c.ep[0] > 0 && mp[1] - c.ep[1] > 0) continue;
       if(!beforeOK(c.ep, mp, LN, () => !X0 ? 0 : eoCount(X0, c.k < 0
           ? { kind: 'eo', max: LN.eoN, niss: LN.nissN, pair: LN.pair } : { kind: 'z', max: LN.eo0, niss: LN.niss0 }))) continue;
@@ -6447,7 +6452,7 @@ function zcRZP(c, a, set, X0){
       const mp = [Math.max(c.ep[0], rp[0]), Math.max(c.ep[1], rp[1])];
       const mt = mp[0] + mp[1];
       if(mp[0] > cut[0] || mp[1] > cut[1]) continue;           // the EO runs into the trigger
-      if(set.rzpStep ? mt - c.eo > set.rzpS : mt > set.rzp) continue;
+      if(set.rzpStep ? mt - c.eo > rzL(set.rzpDrm, cls, set.rzpS) : mt > rzL(set.rzpDrm, cls, set.rzp)) continue;
       if(!set.rzpNiss && mp[0] - c.ep[0] > 0 && mp[1] - c.ep[1] > 0) continue;
       if(!beforeOK(c.ep, mp, set, () => !X0 ? 0 : eoCount(X0, c.sh
           ? { kind: 'sh', max: set.shN, niss: set.shNiss } : { kind: 'eo', max: set.eoN, niss: set.nissN, pair: set.pair }))) continue;
@@ -8697,6 +8702,11 @@ const CSS = `
   .lsub .lone{display:flex;align-items:center;gap:.6rem}
   .lsub .lone span{flex:1;font-family:var(--mono);font-size:.82rem}
   .lrows.dimmed{opacity:.4}
+  .trg-lim{display:grid;grid-template-columns:2.6rem 1fr 3rem;align-items:center;gap:.6rem;margin:.3rem 0 .45rem 1rem}
+  .trg-lim .tl-l{font-size:.74rem;color:var(--mut)}
+  .drm-hd{margin-bottom:.4rem}
+  .drm-off .mtr{opacity:.35;pointer-events:none}
+  .drm-off .mtr-v{font-family:"IBM Plex Sans",system-ui,sans-serif;font-size:.8rem;font-weight:500}
   .subrow{display:grid;grid-template-columns:9.5rem 1fr 3.4rem;align-items:center;gap:.7rem;margin-top:.3rem}
   .subrow.one{grid-template-columns:8.5rem 1fr 3.4rem;margin-top:0}
   .subrow .opener{min-width:0}
@@ -8773,7 +8783,7 @@ function stageOf(lab){
 // Trigger settings: one row per length and DRM with a switch for all of its triggers;
 // pressing the row opens its triggers, each with its own on/off.  items[i]: { label, drm,
 // n, k? } (k: a note on the chip); dis(i): one this use cannot take (shown, not switchable)
-function GroupRows({ items, trg, set, dis }){
+function GroupRows({ items, trg, set, dis, lim }){
   const [open, setOpen] = useState({});
   const rows = [], at = {};
   items.forEach((it, i) => { const k = it.n + ':' + it.drm;
@@ -8802,6 +8812,13 @@ function GroupRows({ items, trg, set, dis }){
                   <Switch on={ok.length > 0 && on === ok.length} label={n + ' moves ' + drmT(r.drm)}
                           onChange={v => { const a = [...trg]; for(const i of ok) a[i] = v; set(a); }}/>
                 </div>
+                {lim && ok.length > 0 && (() => { const v = lim.get(r.drm);
+                  return (
+                  <div className="trg-lim" style={{ '--c': 'var(--rzp)' }}>
+                    <span className="tl-l">RZP</span>
+                    <CellRange label={'RZP limit, ' + drmT(r.drm)} lo={v} hi={v} min={0} max={lim.max} onChange={x => lim.set(r.drm, x)}/>
+                    <span className="sub-v">{lim.plus ? '+' + v : v}</span>
+                  </div>); })()}
                 {open[k] && (
                   <div className="trg trg-in">
                     {r.idx.map(i => (
@@ -8816,12 +8833,19 @@ function GroupRows({ items, trg, set, dis }){
         </div>))}
     </div>);
 }
+// the head of a trigger dialog: the RZP limit, the same for every class or one per DRM
+function DrmHd({ ctl }){
+  return (
+    <div className="dsec-hd drm-hd"><span>RZP limit<Help k="rzpDrm" name="RZP limit"/></span>
+      <Seg small value={ctl.d.same ? 'same' : 'drm'} onChange={v => ctl.mode(v === 'same')}
+           options={[['same', 'Same as RZP'], ['drm', 'By DRM']]}/></div>);
+}
 // the DR trigger table (the engine's 181 triggers)
-function TrgRows({ trg, set, dis }){
+function TrgRows({ trg, set, dis, lim }){
   const A = typeof window !== 'undefined' ? window.__DRCORE : null;
   if(!A || !A.TRIGGER_ROWS) return null;
   const items = A.TRIGGER_LABEL.map((l, i) => ({ label: l, drm: A.TRIGGER_DRM[i], n: A.TRIGGER_N[i] }));
-  return <GroupRows items={items} trg={trg} set={set} dis={dis}/>;
+  return <GroupRows items={items} trg={trg} set={set} dis={dis} lim={lim}/>;
 }
 const nMoves = t => t.trim().split(/\s+/).length;
 // a number box that can be cleared while typing; a whole number is handed on as it is typed
@@ -8902,6 +8926,7 @@ const HELP = {
          'shortest +1: from an RZP with a 9-move DR, an 11-move DR is not used'],
   seo: ['Start from a slice EO, then RZP-Xs and a trigger make the DR-Xs (as EO → RZP → DR).'],
   seoNiss: ['Allow the slice EO to use both sides.'],
+  rzpDrm: ['Same as RZP: one limit, the RZP\'s, for every trigger. By DRM: each DRM (the RZP\'s class, 4c4e, 3c2e, …) has its own limit, counted as the RZP stage counts (whole solution or per step). Rows of the same DRM share one value, so moving one moves the others.'],
   qtMode: ['from …: the quarter turns of every DR move from the DR type on are held to the limit of its own subset; the slice of a slice fix (R L\'), the layer turns of a pseudo DR (R L U D) and the DR-0cXe trigger (R U2 D2 L) are not counted. after DR: only the finish after the DR, against the DR\'s subset.',
     "4b2-1s (4b2,2e), min qt: (DR moves 1) R L' (DR moves 2) with 2 qt in all"],
   seoNissLim: ['A slice EO with moves on both sides uses this limit instead of Max moves. If it is also misoriented, it must keep to both own limits.'],
@@ -8968,6 +8993,7 @@ const HELP_JA = {
   span: "同じ RZP から見つかる DR バリエーションのうち、そこからの最短の DR + n 手までだけを採用します。+1で設定されているとき、+2手バリエーションは採用しません。",
   seo: 'Slice EO から始め、RZP-Xs とトリガーで DR-Xs にします（EO → RZP → DR と同じ形）。',
   seoNiss: 'Slice EO で両側の手を使ってよいことにします。',
+  rzpDrm: 'Same as RZP：すべてのトリガーに RZP の手数制限を使います。By DRM：DRM（RZP のクラス。4c4e、3c2e など）ごとに手数制限を決めます。数え方は RZP の段階と同じ（whole solution / per step）。同じ DRM の行は同じ値で、1つを動かすとほかも動きます。',
   qtMode: 'from …：DR類になった時からの DR の手の QT を、その DR類の subset の上限で数えます（slice fix の R L\'、pseudo DR の層の手、DR-0cXe のトリガーは数えない）。after DR：DR にした後の仕上げの QT を、その DR の subset で数えます。',
   seoNissLim: '両側に手のある Slice EO は、Max moves の代わりにこの上限を使います。misoriented でもあるときは、両方の上限を守ります。',
   seoMisLim: 'misoriented Slice EO（EO-4sYd）は、Max moves の代わりにこの上限を使います。NISS でもあるときは、両方の上限を守ります。',
@@ -9084,6 +9110,15 @@ function fixTrg(a){
   if(a.length === A.OLD_TRIGGERS.length) return A.migrateTrg(a);
   return null;
 }
+// RZP limits by DRM: "same" (the stage's limit for every class) or one limit per DRM
+// (XcYe), in the stage's own count (whole solution or per step)
+const DRM_DEF = { same: true, m: {} };
+const fixDrm = v => v && typeof v === 'object' && v.m && typeof v.m === 'object' ? { same: v.same !== false, m: { ...v.m } } : DRM_DEF;
+const drmMap = d => !d || d.same ? null : d.m;
+const drmKeyOf = c => { const m = String(c == null ? '' : c).match(/\d+c\d+e/g); return m ? m[m.length - 1] : String(c); };
+// the deepest any class may go (a search bound), and the same map with each value changed
+const drmTop = (d, base) => d && !d.same && Object.keys(d.m).length ? Math.max(...Object.values(d.m)) : base;
+const drmConv = (d, f) => ({ ...d, m: Object.fromEntries(Object.entries(d.m).map(([k, v]) => [k, f(v)])) });
 function useRzp(d = RZP_DEF, trgDef = null){
   const [on, setOn] = useState(d.on), [step, setStep] = useState(d.step);
   const [max, setMax] = useState(d.max), [s, setS] = useState(d.s), [niss, setNiss] = useState(d.niss);
@@ -9091,17 +9126,19 @@ function useRzp(d = RZP_DEF, trgDef = null){
   // before step by the EO: 'all' (always), 'len' (EO of at most byLen), 'count' (fewer EOs than byN)
   const [by, setBy] = useState(d.by || 'all'), [byLen, setByLen] = useState(d.byLen ?? 3), [byN, setByN] = useState(d.byN ?? 50);
   const [trg, setTrg] = useState(null);
+  const [drm, setDrm] = useState(DRM_DEF);         // RZP limits by DRM: { same, m: { XcYe: limit } }
   const trgE = trg || (trgDef ? trgDef() : null);
   return { on, setOn, step, setStep, max, setMax, s, setS, niss, setNiss, before, setBefore, by, setBy, byLen, setByLen, byN, setByN, trgE, setTrg,
+           drm, setDrm,
            reset(){ setOn(d.on); setStep(d.step); setMax(d.max); setS(d.s); setNiss(d.niss); setBefore(d.before !== false);
-                    setBy(d.by || 'all'); setByLen(d.byLen ?? 3); setByN(d.byN ?? 50); setTrg(null); },
-           snap(){ return { on, step, max, s, niss, before, by, byLen, byN, trg }; },
+                    setBy(d.by || 'all'); setByLen(d.byLen ?? 3); setByN(d.byN ?? 50); setTrg(null); setDrm(DRM_DEF); },
+           snap(){ return { on, step, max, s, niss, before, by, byLen, byN, trg, drm }; },
            load(v){ if(!v) return; if('on' in v) setOn(v.on); if('step' in v) setStep(v.step); if('max' in v) setMax(v.max);
                     if('s' in v) setS(v.s); if('niss' in v) setNiss(v.niss); if('before' in v) setBefore(v.before);
                     if('by' in v) setBy(v.by); if('byLen' in v) setByLen(v.byLen); if('byN' in v) setByN(v.byN);
-                    if('trg' in v) setTrg(fixTrg(v.trg)); },
+                    if('trg' in v) setTrg(fixTrg(v.trg)); if('drm' in v) setDrm(fixDrm(v.drm)); },
            plain(){ return { rzpOn: on, rzpStep: step, rzp: max, rzpS: s, rzpNiss: niss, rzpBefore: before,
-                             rzpBeforeBy: by, rzpBeforeLen: byLen, rzpBeforeN: byN, trg: trgE }; } };
+                             rzpBeforeBy: by, rzpBeforeLen: byLen, rzpBeforeN: byN, trg: trgE, rzpDrm: drmMap(drm) }; } };
 }
 // The NISS row of an RZP stage, at a glance: "before, during", "before EO \u2264 3", ...
 const nissSum = (before, by, len, n, during, arm) => {
@@ -9138,17 +9175,22 @@ function RzpStage({ r, eoTop, off, onTrg, onNiss, wMax = 7, sMax = 2 }){
   // switching whole solution <-> per step keeps the same limit where it can
   const toStep = v => {
     if(v === r.step) return;
-    if(v) r.setS(Math.max(0, Math.min(sMax, r.max - eoTop))); else r.setMax(Math.min(wMax, eoTop + r.s));
+    const f = v ? x => Math.max(0, Math.min(sMax, x - eoTop)) : x => Math.min(wMax, eoTop + x);
+    if(v) r.setS(f(r.max)); else r.setMax(f(r.s));
+    r.setDrm(o => drmConv(o, f));
     r.setStep(v);
   };
+  const byD = !r.drm.same;
   return (
     <Stage k="rzp" name="RZP" off={off || !r.on} right={<Switch on={r.on} onChange={r.setOn} label="RZP"/>}>
       <div className={'stack' + (r.on ? '' : ' dis')}>
         <CountSwitch step={r.step} onSet={toStep}/>
+        <div className={byD ? 'drm-off' : ''}>
         {r.step
-          ? <Slider label="Moves in step" value={r.s} max={sMax} color="var(--rzp)" plus onChange={r.setS}/>
-          : <Slider label="Max moves" value={r.max} max={wMax} color="var(--rzp)" onChange={r.setMax}/>}
-        {onTrg && r.trgE && <Opener label="Triggers" count={r.trgE.filter(Boolean).length + '/' + r.trgE.length} onClick={onTrg}/>}
+          ? <Slider label="Moves in step" value={r.s} max={sMax} color="var(--rzp)" plus onChange={r.setS} show={byD ? () => 'by DRM' : undefined}/>
+          : <Slider label="Max moves" value={r.max} max={wMax} color="var(--rzp)" onChange={r.setMax} show={byD ? () => 'by DRM' : undefined}/>}
+        </div>
+        {onTrg && r.trgE && <Opener label="Triggers" count={<>{r.trgE.filter(Boolean).length + '/' + r.trgE.length}{byD && <span className="cnt-s"> · limit by DRM</span>}</>} onClick={onTrg}/>}
         {onNiss && <Opener label="NISS" count={nissSum(r.before, r.by, r.byLen, r.byN, r.niss)} onClick={onNiss}/>}
       </div>
     </Stage>
@@ -9220,12 +9262,14 @@ function CellRange({ label, lo, hi, min, max, onChange }){
   const ref = useRef(null), drag = useRef(false);
   const fin = v => Number.isFinite(v) ? Math.max(min, Math.min(max, v)) : max;
   const a = fin(lo), b = fin(hi);
-  const at = e => { const r = ref.current.getBoundingClientRect(), n = max - min + 1;
-    return Math.max(min, Math.min(max, min - 1 + Math.ceil((e.clientX - r.left) / Math.max(1, r.width) * n))); };
+  // the cell under the pointer (a 0 is the thin cell at the left, as in the other sliders)
+  const at = e => { const ks = ref.current.children;
+    for(let i = 0; i < ks.length; i++){ const r = ks[i].getBoundingClientRect(); if(e.clientX <= r.right + 1) return min + i; }
+    return max; };
   const set = v => { if(!(v === a && v === b)) onChange(v); };
   const cells = [];
   for(let v = min; v <= max; v++)
-    cells.push(<span key={v} className={'c' + (v <= a ? ' f' : v <= b ? ' h' : '')}/>);
+    cells.push(<span key={v} className={(v === 0 ? 'z' : 'c') + (v <= a ? ' f' : v <= b ? ' h' : '')}/>);
   return (
     <div ref={ref} className="mtr crng" role="slider" tabIndex={0} aria-label={label}
          aria-valuemin={min} aria-valuemax={max} aria-valuenow={b} aria-valuetext={a === b ? String(b) : a + '\u2013' + b}
@@ -9907,6 +9951,9 @@ export default function DRFinderPlus(){
   const [xsDrS,setXsDrS]=useState({ fe1s:6, fe2s:3, fe3s:3 });
   const [rzpS,setRzpS]=useState(1), [drS,setDrS]=useState(6);
   const [waRzpS,setWaRzpS]=useState(1), [efRzpS,setEfRzpS]=useState(1);
+  // RZP limits by DRM (EDH, wrong-axis, EO-free, RZP-Xs; the pseudo DR and DR-0cXe ways in keep theirs in useRzp)
+  const [rzpDrm,setRzpDrm]=useState(DRM_DEF), [waRzpDrm,setWaRzpDrm]=useState(DRM_DEF);
+  const [efRzpDrm,setEfRzpDrm]=useState(DRM_DEF), [xsRzpDrm,setXsRzpDrm]=useState(DRM_DEF);
   // wrong-axis and EO-free count their RZP on their own switches
   const [stepW,setStepW]=useState(true), [stepF,setStepF]=useState(true);
   const [waTrg,setWaTrg]=useState([true, true, true]);
@@ -9989,7 +10036,10 @@ export default function DRFinderPlus(){
     c(setXsSeo, 2); c(setXsRzpS, 2); c(setXsRzp, 4); c(setXsCoMax, 5); c(setXsFixLen, 7); c(setXsFixPlus, 2);
     c(setArS, 3); c(setArMax, 7); c(setZcSh, 2); c(setZcDrLen, 8); c(setZcDrPlus, 2); c(setPsEo0, 2); c(setPairEOMax, 5);
     for(const X of [psEoX, zcEoX]) X.setO(o => ({ ...o, max: Math.min(o.max, 5), pairMax: Math.min(o.pairMax, 5) }));
-    for(const [r, w] of [[zcRE, 7], [zcRS, 4], [psRN, 7], [psRZ, 4]]){ c(r.setS, 2); c(r.setMax, w); }
+    for(const [r, w] of [[zcRE, 7], [zcRS, 4], [psRN, 7], [psRZ, 4]]){ c(r.setS, 2); c(r.setMax, w);
+      r.setDrm(o => drmConv(o, v => Math.min(v, r.step ? 2 : w))); }
+    setRzpDrm(o => drmConv(o, v => Math.min(v, stepR ? 2 : 7))); setWaRzpDrm(o => drmConv(o, v => Math.min(v, stepW ? 2 : 4)));
+    setEfRzpDrm(o => drmConv(o, v => Math.min(v, stepF ? 2 : 4))); setXsRzpDrm(o => drmConv(o, v => Math.min(v, xsRzpStep ? 2 : 4)));
     setLim(o => Object.fromEntries(Object.entries(o).map(([g, v]) => [g, CAP[g] != null ? Math.min(v, CAP[g]) : v])));
   }, [P1]);
 
@@ -10054,6 +10104,8 @@ export default function DRFinderPlus(){
     xsFeTrg:[xsFeTrg,setXsFeTrg], xsSeoNiss:[xsSeoNiss,setXsSeoNiss], xsRzpNiss:[xsRzpNiss,setXsRzpNiss], xsSnOn:[xsSnOn,setXsSnOn], xsSn:[xsSn,setXsSn],
     xsSmOn:[xsSmOn,setXsSmOn], xsSm:[xsSm,setXsSm],
     xsRzpOn:[xsRzpOn,setXsRzpOn], waRzpOn:[waRzpOn,setWaRzpOn],
+    rzpDrm:[rzpDrm,v=>setRzpDrm(fixDrm(v))], waRzpDrm:[waRzpDrm,v=>setWaRzpDrm(fixDrm(v))],
+    efRzpDrm:[efRzpDrm,v=>setEfRzpDrm(fixDrm(v))], xsRzpDrm:[xsRzpDrm,v=>setXsRzpDrm(fixDrm(v))],
     xsDrStep:[xsDrStep,setXsDrStep], xsDrS:[xsDrS,setXsDrS], rzpS:[rzpS,setRzpS], waRzpS:[waRzpS,setWaRzpS],
     efRzpS:[efRzpS,setEfRzpS], stepW:[stepW,setStepW], stepF:[stepF,setStepF], waTrg:[waTrg,setWaTrg],
     eoFree:[eoFree,setEoFree], edh:[edh,setEdh], arOn:[arOn,setArOn], arStep:[arStep,setArStep], arS:[arS,setArS],
@@ -10077,7 +10129,7 @@ export default function DRFinderPlus(){
     for(const [k, h] of Object.entries(SH)) if(v['h_' + k]) h.load(v['h_' + k]); };
   // ---- built-in presets: the defaults (Standard), and two made from them ----
   const RZP_SNAP = (max = RZP_DEF.max) => ({ on: RZP_DEF.on, step: RZP_DEF.step, max, s: RZP_DEF.s, niss: RZP_DEF.niss,
-                            before: true, by: 'all', byLen: 3, byN: 50, trg: null });
+                            before: true, by: 'all', byLen: 3, byN: 50, trg: null, drm: DRM_DEF });
   const defSnap = () => ({
     eoMax: 4, rzpMax: 5, drMax: 11, waEo: 1, waRzp: 3, nissEO: true, rzpBefore: true, rzpDuring: false, trg: TRG_DEF(),
     rzpBy: 'all', rzpByLen: 3, rzpByN: 50, armSw: false, armMode: 'sub7', armPct: 30, armThr: {},
@@ -10088,6 +10140,7 @@ export default function DRFinderPlus(){
     xsCoMax: 4, xsCoNiss: true, xsFixMode: 'plus', xsFixLen: 7, xsFixPlus: 2, xsFixSep: true, xsSeo: 1,
     xsRzpStep: true, xsRzp: 2, xsRzpS: 1, xsTrg: null, xsFeTrg: null, xsSeoNiss: true, xsRzpNiss: false,
     xsSnOn: false, xsSn: 1, xsSmOn: false, xsSm: 1, xsRzpOn: true, waRzpOn: true,
+    rzpDrm: DRM_DEF, waRzpDrm: DRM_DEF, efRzpDrm: DRM_DEF, xsRzpDrm: DRM_DEF,
     xsDrStep: false, xsDrS: { fe1s: 6, fe2s: 3, fe3s: 3 }, rzpS: 1, waRzpS: 1, efRzpS: 1, stepW: true, stepF: true,
     waTrg: [true, true, true], eoFree: true, edh: true, arOn: true, arStep: true, arS: 1, arMax: 6,
     arBefore: true, arDuring: false, wrongAxis: true, subLim: A ? { ...A.SUB_DEF } : subLim,
@@ -10144,16 +10197,19 @@ export default function DRFinderPlus(){
   const toStepR = on => {
     if(on === stepR) return;
     if(on) setRzpS(cl(rzpMax - eoMax, 2 + P1)); else setRzpMax(Math.min(7 + P1, eoMax + rzpS));
+    setRzpDrm(o => drmConv(o, on ? v => cl(v - eoMax, 2 + P1) : v => Math.min(7 + P1, eoMax + v)));
     setStepR(on);
   };
   const toStepW = on => { if(on === stepW) return;
     if(on) setWaRzpS(cl(waRzp - waEo, 2 + P1)); else setWaRzp(Math.min(4 + P1, waEo + waRzpS));
+    setWaRzpDrm(o => drmConv(o, on ? v => cl(v - waEo, 2 + P1) : v => Math.min(4 + P1, waEo + v)));
     setStepW(on); };
   const toStepAr = on => { if(on === arStep) return;
     if(on) setArS(cl(arMax - arE.max, 3 + P1)); else setArMax(Math.min(7 + P1, arE.max + arS));
     setArStep(on); };
   const toStepF = on => { if(on === stepF) return;
     if(on) setEfRzpS(cl(efRzp - efEom, 2 + P1)); else setEfRzpRaw(Math.min(4 + P1, efEom + efRzpS));
+    setEfRzpDrm(o => drmConv(o, on ? v => cl(v - efEom, 2 + P1) : v => Math.min(4 + P1, efEom + v)));
     setStepF(on); };
   const toStepD = on => {
     if(on === stepD) return;
@@ -10181,6 +10237,7 @@ export default function DRFinderPlus(){
   const xsTrgE = xsTrg || TRG_DEF(), xsFeE = xsFeTrg || (A ? A.XS_FE_TRIGGERS.map(() => true) : []);
   const xsDrPer = xsDrStep && xsOnR;
   const xsSet = { on: xsOnR, rzpOn: xsRzpOn, seo: xsSeo, rzpStep: xsRzpStep, rzp: xsRzp, rzpS: xsRzpS, trg: xsTrgE, feTrg: xsFeE,
+                  rzpDrm: drmMap(xsRzpDrm),
                   seoNiss: xsSeoNiss, rzpNiss: xsRzpNiss,
                   seoNissLim: xsSeoNiss && xsSnOn ? xsSn : null, seoMisLim: xsSmOn ? xsSm : null, drStep: xsDrPer, drS: xsDrPer ? xsDrS : null,
                   co: { on: xsCoOn, max: xsCoMax, niss: xsCoNiss } };
@@ -10199,6 +10256,7 @@ export default function DRFinderPlus(){
   // per-step and whole-solution RZP-Xs limits follow each other like the DR tab's
   const toXsStep = on => { if(on === xsRzpStep) return;
     if(on) setXsRzpS(Math.max(0, Math.min(2 + P1, xsRzp - xsSeo))); else setXsRzp(Math.min(4 + P1, xsSeo + xsRzpS));
+    setXsRzpDrm(o => drmConv(o, on ? v => Math.max(0, Math.min(2 + P1, v - xsSeo)) : v => Math.min(4 + P1, xsSeo + v)));
     setXsRzpStep(on); };
   const zcSet = { eoN: zcE.max, nissN: zcE.niss, pair: zcE.pair ? Math.min(5, zcE.pairMax) : 0,
                   eoOn: zcEoOn, shOn: zcShOn, shN: zcSh, shNiss: zcShNiss,
@@ -10220,10 +10278,13 @@ export default function DRFinderPlus(){
   const cntOf = o => { if(!A || !A.eoCount || !scr.trim()) return null;
     try{ return A.eoCount(scr, o); }catch(e){ return null; } };
   // (the EO-free EOM is a start too, so EO-free solutions past the depth are found)
+  // the RZP limits by DRM, as the DR readings take them (null: the stage's limit for all)
+  const drmLims = { rzpDrm: drmMap(rzpDrm), waRzpDrm: drmMap(waRzpDrm), efRzpDrm: drmMap(efRzpDrm) };
   const drLims = { eo: eoMax, waEo: wrongAxis ? waEo : -1, efEom: eoFree ? efEom : -1,
-                   efRz: eoFree ? (stepF ? efEom + efRzpS : efRzp) : -1,
-                   rzpOn: edh && useRZP, rzp: rzpMax, rzpS: stepR ? rzpS : null,
-                   waRzp: wrongAxis && waRzpOn ? waRzp : null, waRzpS: stepW && waRzpOn ? waRzpS : null };
+                   efRz: eoFree ? (stepF ? efEom + drmTop(efRzpDrm, efRzpS) : drmTop(efRzpDrm, efRzp)) : -1,
+                   rzpOn: edh && useRZP, rzp: stepR ? rzpMax : drmTop(rzpDrm, rzpMax), rzpS: stepR ? drmTop(rzpDrm, rzpS) : null,
+                   waRzp: wrongAxis && waRzpOn ? (stepW ? waRzp : drmTop(waRzpDrm, waRzp)) : null,
+                   waRzpS: stepW && waRzpOn ? drmTop(waRzpDrm, waRzpS) : null };
   const drCover = { d: drDepth, sub: subLimE, niss: drNiss, lims: drLims };
   const drStale = (() => {
     const c = raw && raw.cover; if(!c) return false;
@@ -10590,7 +10651,7 @@ export default function DRFinderPlus(){
     stepR, stepD, rzpS, drS, waRzpS, efRzpS, stepW, stepF, waTrg, waUseRZP: waRzpOn,
     nissEO, rzpBefore, rzpBeforeBy: rzpBy, rzpBeforeLen: rzpByLen, rzpBeforeN: rzpByN,
     rzpDuring, triggers:trg, pairEO, pairEOMax, useRZP, armSw, armMode, armPct, armSet,
-    efEom, efRzp, efTrg, subLim:subLimE, qt: qtE, brk: brkE };
+    efEom, efRzp, efTrg, subLim:subLimE, qt: qtE, brk: brkE, ...drmLims };
   const FROM_OPTS = {
     DR: [['all','all'],['eo','EO'],['wa','wrong-axis EO'],['ef','EO-free']],
     Xs: [['all','all'],['seo','slice EO'],['co','CO']],
@@ -10607,10 +10668,11 @@ export default function DRFinderPlus(){
   // RZP opened up (any length, NISS, every trigger), then no RZP at all
   const ALLT = n => Array.from({ length: n }, () => true);
   const drOpen = { ...drLimR, armSw: false, rzp: 20, rzpS: 20, stepR: false, waRzp: 20, waRzpS: 20, stepW: false,
+                   rzpDrm: null, waRzpDrm: null, efRzpDrm: null,
                    efRzp: 20, efRzpS: 20, stepF: false, rzpBefore: true, rzpBeforeBy: 'all', rzpDuring: true,
                    triggers: ALLT(TRG.length), waTrg: ALLT(3), efTrg: ALLT(EF.length), waUseRZP: true };
   const drTries = [drLimR, drOpen, { ...drOpen, useRZP: false, waUseRZP: false }];
-  const xsTries = [xsSet, { ...xsSet, rzpOn: true, rzpStep: false, rzp: 20, rzpNiss: true, drStep: false,
+  const xsTries = [xsSet, { ...xsSet, rzpOn: true, rzpStep: false, rzp: 20, rzpNiss: true, drStep: false, rzpDrm: null,
                             trg: ALLT(TRG.length), feTrg: ALLT(A ? A.XS_FE_TRIGGERS.length : 0) },
                    { ...xsSet, rzpOn: false, drStep: false }];
   const laneOpen = L => ({ ...L, rzpStep: false, rzp: 20, rzpNiss: true, rzpBefore: true, rzpBeforeBy: 'all', trg: ALLT(TRG.length) });
@@ -10822,9 +10884,9 @@ export default function DRFinderPlus(){
                                      rzpDuring, triggers:trg, armSw, armMode, armPct, armSet,
                                      pairEO, pairEOMax, useRZP, eoFree,
                                      efEom, efRzp, efTrg, subLim:subLimE,
-                                     edh, wrongAxis, qt: qtE, brk: brkE, span: spanE }, raw.scramble);
+                                     edh, wrongAxis, qt: qtE, brk: brkE, span: spanE, ...drmLims }, raw.scramble);
     }catch(e){ return []; }
-  }, [raw, A, JSON.stringify(qtE), eoMax, rzpMax, drDepth, waEo, waRzp, stepR, stepD, rzpS, drS, waRzpS, efRzpS, stepW, stepF, waTrg, waRzpOn,
+  }, [raw, A, JSON.stringify(qtE), JSON.stringify(drmLims), eoMax, rzpMax, drDepth, waEo, waRzp, stepR, stepD, rzpS, drS, waRzpS, efRzpS, stepW, stepF, waTrg, waRzpOn,
       nissEO, rzpBefore, rzpBy, rzpByLen, rzpByN, rzpDuring, trg, armSw, armMode, armPct, armSet,
       pairEO, pairEOMax, useRZP, eoFree, efEom, efRzp, efTrg, subLimE, edh, wrongAxis, JSON.stringify(brkE), spanE]);
   // EO -> AR -> DR, read on its own (the other routes off), so its best is its own even
@@ -11035,12 +11097,30 @@ export default function DRFinderPlus(){
   // the EO details dialog edits the EO of the family it was opened from
   const eoD = openEO === 'ps' ? psE : openEO === 'zc' ? zcE : openEO === 'ar' ? arE
             : { pair: pairEO, setPair: setPairEO, pairMax: pairEOMax, setPairMax: setPairEOMax };
+  const PS_CLS = ['4c4e', '3c2e', '4c2e', '7c8e'];   // the classes the pseudo DR RZP reads
+  // RZP limits by DRM, in a trigger dialog: the mode (switching to "by DRM" starts every
+  // class at the stage's limit, or at its own from before) and the per-row sliders
+  const drmCtl = (d, setD, base, plus, max, keys) => ({ d,
+    mode: same => setD(o => same ? { ...o, same: true }
+      : { same: false, m: Object.fromEntries([...new Set(keys.map(drmKeyOf))].map(k => [k, o.m[k] != null ? Math.min(o.m[k], max) : base])) }),
+    lim: d.same ? null : { max, plus,
+      get: k => { const v = d.m[drmKeyOf(k)]; return v != null ? v : base; },
+      set: (k, v) => setD(o => ({ ...o, m: { ...o.m, [drmKeyOf(k)]: v } })) } });
+  const laneCtl = (r, wMax, keys) => drmCtl(r.drm, r.setDrm, r.step ? r.s : r.max, r.step, (r.step ? 2 : wMax) + P1, keys);
+  const TRK = A ? A.TRIGGER_DRM : [];
+  const ctlDr = drmCtl(rzpDrm, setRzpDrm, stepR ? rzpS : rzpMax, stepR, (stepR ? 2 : 7) + P1, TRK);
+  const ctlWa = drmCtl(waRzpDrm, setWaRzpDrm, stepW ? waRzpS : waRzp, stepW, (stepW ? 2 : 4) + P1, WAG.map(g => g.rzp));
+  const ctlEf = drmCtl(efRzpDrm, setEfRzpDrm, stepF ? efRzpS : efRzp, stepF, (stepF ? 2 : 4) + P1, EF.map(r => r.rzp));
+  const ctlXs = drmCtl(xsRzpDrm, setXsRzpDrm, xsRzpStep ? xsRzpS : xsRzp, xsRzpStep, (xsRzpStep ? 2 : 4) + P1,
+                       [...TRK, ...(A ? A.XS_FE_CLASS : [])]);
+  const byDrm = d => !d.same;
+  const drmNote = d => d.same ? null : <span className="cnt-s"> · limit by DRM</span>;
   // the trigger dialog: the DR tab's set or one RZP lane's own
-  const TRG_T = { dr: { trg, set: setTrg, name: 'DR triggers' },
-                  psn: { trg: psRN.trgE, set: psRN.setTrg, name: 'pseudo DR (EO): triggers', ps: true },
-                  psz: { trg: psRZ.trgE, set: psRZ.setTrg, name: 'pseudo DR (EO-0s8d): triggers', ps: true },
-                  zce: { trg: zcRE.trgE, set: zcRE.setTrg, name: 'DR-0cXe (EO): triggers' },
-                  zcs: { trg: zcRS.trgE, set: zcRS.setTrg, name: 'DR-0cXe (Shiftable EO): triggers' } };
+  const TRG_T = { dr: { trg, set: setTrg, name: 'DR triggers', ctl: ctlDr },
+                  psn: { trg: psRN.trgE, set: psRN.setTrg, name: 'pseudo DR (EO): triggers', ps: true, ctl: laneCtl(psRN, 7, PS_CLS) },
+                  psz: { trg: psRZ.trgE, set: psRZ.setTrg, name: 'pseudo DR (EO-0s8d): triggers', ps: true, ctl: laneCtl(psRZ, 4, PS_CLS) },
+                  zce: { trg: zcRE.trgE, set: zcRE.setTrg, name: 'DR-0cXe (EO): triggers', ctl: laneCtl(zcRE, 7, TRK) },
+                  zcs: { trg: zcRS.trgE, set: zcRS.setTrg, name: 'DR-0cXe (Shiftable EO): triggers', ctl: laneCtl(zcRS, 4, TRK) } };
   const tD = TRG_T[openTrg] || TRG_T.dr;
   // the NISS dialog of one RZP lane, with the scramble's count of its first steps
   const NISS_T = { psn: { r: psRN, name: 'pseudo DR (EO): NISS', o: { kind: 'eo', max: psE.max, niss: psE.niss, pair: psE.pair ? Math.min(5, psE.pairMax) : 0 } },
@@ -11048,7 +11128,6 @@ export default function DRFinderPlus(){
                    zce: { r: zcRE, name: 'DR-0cXe (EO): NISS', o: { kind: 'eo', max: zcE.max, niss: zcE.niss, pair: zcE.pair ? Math.min(5, zcE.pairMax) : 0 } },
                    zcs: { r: zcRS, name: 'DR-0cXe (Shiftable EO): NISS', o: { kind: 'sh', max: zcSh, niss: zcShNiss } } };
   const nD = NISS_T[openNiss];
-  const PS_CLS = ['4c4e', '3c2e', '4c2e', '7c8e'];   // the classes the pseudo DR RZP reads
   // the longest solution shown in Best solutions, the same for every family
   // the QT limits, under the stage that ends in the DR
   const qtOpener = f => <Opener label="QT limits" count={qtCountOf(f)}
@@ -11121,10 +11200,12 @@ export default function DRFinderPlus(){
                    right={<Switch on={useRZP} onChange={setUseRZP} label="RZP"/>}>
               <div className={'stack' + (useRZP ? '' : ' dis')}>
                 <CountSwitch step={stepR} onSet={toStepR}/>
+                <div className={byDrm(rzpDrm) ? 'drm-off' : ''}>
                 {stepR
-                  ? <Slider label="Moves in step" value={rzpS} max={2} color="var(--rzp)" plus onChange={setRzpS}/>
-                  : <Slider label="Max moves" value={rzpMax} max={7} color="var(--rzp)" onChange={setRZP}/>}
-                <Opener label="Triggers" count={trg.filter(Boolean).length+'/'+trg.length} onClick={()=>setOpenTrg('dr')}/>
+                  ? <Slider label="Moves in step" value={rzpS} max={2} color="var(--rzp)" plus onChange={setRzpS} show={byDrm(rzpDrm) ? () => 'by DRM' : undefined}/>
+                  : <Slider label="Max moves" value={rzpMax} max={7} color="var(--rzp)" onChange={setRZP} show={byDrm(rzpDrm) ? () => 'by DRM' : undefined}/>}
+                </div>
+                <Opener label="Triggers" count={<>{trg.filter(Boolean).length+'/'+trg.length}{drmNote(rzpDrm)}</>} onClick={()=>setOpenTrg('dr')}/>
                 <Opener label="NISS" count={nissSum(rzpBefore, rzpBy, rzpByLen, rzpByN, rzpDuring, armSw)} onClick={()=>setOpenRzpD(true)}/>
               </div>
             </Stage>
@@ -11155,10 +11236,12 @@ export default function DRFinderPlus(){
             <Stage k="rzp" name="RZP" off={!waRzpOn} right={<Switch on={waRzpOn} onChange={setWaRzpOn} label="wrong-axis RZP"/>}>
               <div className={'stack' + (waRzpOn ? '' : ' dis')}>
               <CountSwitch step={stepW} onSet={toStepW}/>
+              <div className={byDrm(waRzpDrm) ? 'drm-off' : ''}>
               {stepW
-                ? <Slider label="Moves in step" value={waRzpS} max={2} color="var(--rzp)" plus onChange={setWaRzpS}/>
-                : <Slider label="Max moves" value={waRzp} max={4} color="var(--rzp)" onChange={setWaRZPv}/>}
-              <Opener label="Triggers" count={waTrg.filter(Boolean).length + '/' + waTrg.length} onClick={()=>setOpenWaT(true)}/>
+                ? <Slider label="Moves in step" value={waRzpS} max={2} color="var(--rzp)" plus onChange={setWaRzpS} show={byDrm(waRzpDrm) ? () => 'by DRM' : undefined}/>
+                : <Slider label="Max moves" value={waRzp} max={4} color="var(--rzp)" onChange={setWaRZPv} show={byDrm(waRzpDrm) ? () => 'by DRM' : undefined}/>}
+              </div>
+              <Opener label="Triggers" count={<>{waTrg.filter(Boolean).length + '/' + waTrg.length}{drmNote(waRzpDrm)}</>} onClick={()=>setOpenWaT(true)}/>
               </div>
             </Stage>
           </Branch>
@@ -11169,10 +11252,12 @@ export default function DRFinderPlus(){
             </Stage>
             <Stage k="rzp" name="RZP">
               <CountSwitch step={stepF} onSet={toStepF}/>
+              <div className={byDrm(efRzpDrm) ? 'drm-off' : ''}>
               {stepF
-                ? <Slider label="Moves in step" value={efRzpS} max={2} color="var(--rzp)" plus onChange={setEfRzpS}/>
-                : <Slider label="Max moves" value={efRzp} max={4} color="var(--rzp)" onChange={setEfRzp}/>}
-              <Opener label="Triggers" count={efTrg.filter(Boolean).length+'/'+efTrg.length} onClick={()=>setOpenEF(true)}/>
+                ? <Slider label="Moves in step" value={efRzpS} max={2} color="var(--rzp)" plus onChange={setEfRzpS} show={byDrm(efRzpDrm) ? () => 'by DRM' : undefined}/>
+                : <Slider label="Max moves" value={efRzp} max={4} color="var(--rzp)" onChange={setEfRzp} show={byDrm(efRzpDrm) ? () => 'by DRM' : undefined}/>}
+              </div>
+              <Opener label="Triggers" count={<>{efTrg.filter(Boolean).length+'/'+efTrg.length}{drmNote(efRzpDrm)}</>} onClick={()=>setOpenEF(true)}/>
             </Stage>
           </Branch>
           <Stage k="dr" name="DR">
@@ -11198,12 +11283,14 @@ export default function DRFinderPlus(){
           <Stage k="rzp" name="RZP-Xs" off={!xsRzpOn} right={<Switch on={xsRzpOn} onChange={setXsRzpOn} label="RZP-Xs"/>}>
             <div className={'stack' + (xsRzpOn ? '' : ' dis')}>
             <CountSwitch step={xsRzpStep} onSet={toXsStep}/>
+            <div className={byDrm(xsRzpDrm) ? 'drm-off' : ''}>
             {xsRzpStep
-              ? <Slider label="Moves in step" value={xsRzpS} max={2} color="var(--rzp)" plus onChange={setXsRzpS}/>
-              : <Slider label="Max moves" value={xsRzp} max={4} color="var(--rzp)" onChange={setXsRzp}/>}
+              ? <Slider label="Moves in step" value={xsRzpS} max={2} color="var(--rzp)" plus onChange={setXsRzpS} show={byDrm(xsRzpDrm) ? () => 'by DRM' : undefined}/>
+              : <Slider label="Max moves" value={xsRzp} max={4} color="var(--rzp)" onChange={setXsRzp} show={byDrm(xsRzpDrm) ? () => 'by DRM' : undefined}/>}
+            </div>
             <div className={xsOnR ? '' : 'dis'}><Check on={xsRzpNiss} onChange={setXsRzpNiss}>NISS during step</Check></div>
             <Opener label="Triggers" onClick={()=>setOpenXsT(true)}
-                    count={(xsTrgE.filter(Boolean).length + xsFeE.filter(Boolean).length) + '/' + (xsTrgE.length + xsFeE.length)}/>
+                    count={<>{(xsTrgE.filter(Boolean).length + xsFeE.filter(Boolean).length) + '/' + (xsTrgE.length + xsFeE.length)}{drmNote(xsRzpDrm)}</>}/>
             </div>
           </Stage>
           </Branch>
@@ -11616,10 +11703,11 @@ export default function DRFinderPlus(){
             <button type="button" className="mclose" aria-label="Close" onClick={()=>setOpenXsT(false)}>&times;</button>
           </div>
           <div className="modal-body pref">
+            <DrmHd ctl={ctlXs}/>
             <h3>DR triggers</h3>
-            <TrgRows trg={xsTrgE} set={setXsTrg}/>
+            <TrgRows trg={xsTrgE} set={setXsTrg} lim={ctlXs.lim}/>
             <h3>{nmT('DR-Xs triggers')}</h3>
-            {A && <GroupRows trg={xsFeE} set={setXsFeTrg}
+            {A && <GroupRows trg={xsFeE} set={setXsFeTrg} lim={ctlXs.lim}
                        items={A.XS_FE_TRIGGERS.map((t, i) => ({ label: t, drm: A.XS_FE_CLASS[i], n: nMoves(t) }))}/>}
           </div>
         </div>
@@ -11985,7 +12073,8 @@ export default function DRFinderPlus(){
             <button type="button" className="mclose" aria-label="Close" onClick={()=>setOpenEF(false)}>&times;</button>
           </div>
           <div className="modal-body">
-            <GroupRows trg={efTrg} set={setEfTrg}
+            <DrmHd ctl={ctlEf}/>
+            <GroupRows trg={efTrg} set={setEfTrg} lim={ctlEf.lim}
                        items={EF.map(r => ({ label: r.t.join(', '), drm: r.rzp.split(' ')[0], n: Math.min(...r.t.map(nMoves)), k: r.rzp }))}/>
           </div>
         </div>
@@ -12007,7 +12096,8 @@ export default function DRFinderPlus(){
             <button type="button" className="mclose" aria-label="Close" onClick={()=>setOpenWaT(false)}>&times;</button>
           </div>
           <div className="modal-body">
-            <GroupRows trg={waTrg} set={setWaTrg}
+            <DrmHd ctl={ctlWa}/>
+            <GroupRows trg={waTrg} set={setWaTrg} lim={ctlWa.lim}
                        items={WAG.map(g => ({ label: g.t, drm: g.rzp.replace(/^DR-/, '').split(' ')[0], n: nMoves(g.t), k: g.rzp.replace(/^DR-/, '') }))}/>
           </div>
         </div>
@@ -12047,7 +12137,8 @@ export default function DRFinderPlus(){
             <button type="button" className="mclose" aria-label="Close" onClick={()=>setOpenTrg(false)}>&times;</button>
           </div>
           <div className="modal-body">
-            <TrgRows trg={tD.trg} set={tD.set} dis={tD.ps ? (i => !PS_CLS.includes(TRGDRM[i])) : null}/>
+            <DrmHd ctl={tD.ctl}/>
+            <TrgRows trg={tD.trg} set={tD.set} dis={tD.ps ? (i => !PS_CLS.includes(TRGDRM[i])) : null} lim={tD.ctl.lim}/>
           </div>
         </div>
       </div>)}
