@@ -374,6 +374,7 @@ export const CAP   = { DR:14, fe1s:10, fe2s:10, fe3s:10, pseudo:11, '0c2e':9, '0
 export const CSS = `
   @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap');
   .wrap{--bg:#15171c;--panel:#1c1f26;--sunk:#111318;--line:#2a2e38;--line2:#3a3f4c;
+    --row:#23262e;--row2:#2b2f39;
     --txt:#f0f2f6;--mut:#aeb5c3;--dim:#828a9b;
     --eo:#76b4ff;--rzp:#f0995b;--dr:#6fc884;--htr:#cbb042;--fin:#df92d8;--err:#ff8a80;
     --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
@@ -391,6 +392,7 @@ export const CSS = `
   .shell, .modal-bg{zoom:var(--z,1)}
   .wrap.sz-s{font-size:13px} .wrap.sz-l{font-size:16px}
   .wrap.light{--bg:#f4f5f7;--panel:#ffffff;--sunk:#f7f8fa;--line:#dfe2e8;--line2:#c3c8d1;
+    --row:#f1f2f5;--row2:#e6e8ed;
     --txt:#14171d;--mut:#4a505d;--dim:#6f7684;--eo:#2e69b2;--rzp:#a05000;--dr:#1d7d3e;--htr:#816600;
     --fin:#914a8c;--err:#c62828}
   .wrap .top-set{margin-left:auto;display:inline-flex;align-items:center;justify-content:center;width:2.1rem;height:2.1rem;padding:0;line-height:0;
@@ -462,18 +464,21 @@ export const CSS = `
   .set{align-self:start}
   .set-ft{display:flex;justify-content:flex-end;gap:.6rem;margin-top:.9rem}
   .hist-bt{display:flex;gap:.4rem;margin-right:auto}
-  .hist-bt button{display:inline-flex;align-items:center;justify-content:center;padding:.3rem .5rem}
-  .set-ft button:disabled{opacity:.4;cursor:default}
+  .hist-bt button{display:inline-flex;align-items:center;justify-content:center;padding:.28rem .55rem;color:var(--txt)}
+  .hist-bt svg path{stroke-width:2.1}
+  .set-ft button:disabled{opacity:.45;cursor:default}
   .link{color:var(--mut);font-size:.8rem}
   .link:hover{color:var(--txt)}
 
   /* segmented control */
-  .seg{display:flex;background:var(--sunk);border:1px solid var(--line);border-radius:8px;
-    padding:2px;gap:2px}
-  .seg button{flex:1;padding:.4rem .5rem;border-radius:6px;font-size:.82rem;
-    color:var(--mut);white-space:nowrap}
+  .seg{display:flex;background:var(--sunk);border-radius:9px;
+    padding:3px;gap:2px;box-shadow:inset 0 0 0 1px var(--line)}
+  .seg button{flex:1;padding:.38rem .5rem;border-radius:6px;font-size:.8rem;font-weight:500;
+    color:var(--mut);white-space:nowrap;transition:background .12s,color .12s}
   .seg button:hover{color:var(--txt)}
-  .seg button.on{background:var(--line);color:var(--txt);font-weight:600}
+  .seg button.on{background:var(--row2);color:var(--txt);font-weight:600;
+    box-shadow:0 1px 2px rgba(0,0,0,.35),inset 0 0 0 1px var(--line2)}
+  .wrap.light .seg button.on{background:var(--panel);box-shadow:0 1px 2px rgba(0,0,0,.12),inset 0 0 0 1px var(--line)}
   .seg.sm button{padding:.22rem .45rem;font-size:.76rem}
   .seg.inline{display:inline-flex}
 
@@ -600,13 +605,22 @@ export const CSS = `
   .mtr .c.k5{box-shadow:inset -1px 0 0 0 var(--bg)}
   .mtr:hover .c:not(.f){background:var(--line2)}
 
-  .opener{display:flex;align-items:center;gap:.5rem;width:100%;padding:.4rem .6rem;
-    border-radius:7px;border:1px solid var(--line);font-size:.8rem;text-align:left}
-  .opener:hover{border-color:var(--line2)}
-  .opener .cnt{color:var(--mut);font-family:var(--mono);font-size:.76rem}
-  .opener .cnt .cnt-s{font-family:"IBM Plex Sans",system-ui,sans-serif;font-size:.8rem}
-  .opener .chev{margin-left:auto;color:var(--dim)}
+  .opener{display:flex;align-items:center;gap:.6rem;width:100%;min-height:2.15rem;padding:.35rem .55rem .35rem .75rem;
+    border-radius:8px;background:var(--row);font-size:.8rem;font-weight:500;text-align:left;
+    transition:background .12s}
+  .opener:hover{background:var(--row2)}
+  .opener:active{background:var(--line)}
+  .opener .cnt{margin-left:auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+    color:var(--c,var(--mut));font-family:var(--mono);font-size:.74rem;font-weight:400;text-align:right}
+  .opener .cnt .cnt-s{font-family:"IBM Plex Sans",system-ui,sans-serif;font-size:.78rem}
+  .opener .mv{white-space:nowrap}
+  .opener .chev{flex:none;display:inline-flex;align-items:center;justify-content:center;width:1.1rem;
+    color:var(--dim);font-size:1rem;line-height:1;transition:transform .15s,color .12s}
+  .opener:hover .chev{color:var(--txt)}
   .opener .chev.dn{transform:rotate(90deg)}
+  /* rows that open a list (triggers, subsets, classes): the count sits next to the name */
+  .trows .opener .cnt, .subrow .opener .cnt, .arm-row .opener .cnt{margin-left:0;color:var(--mut)}
+  .trows .opener .chev, .subrow .opener .chev, .arm-row .opener .chev{margin-left:auto}
   .trows h4{font-size:.8rem;font-weight:600;color:var(--mut);margin:.9rem 0 .35rem}
   .trows > div:first-child h4{margin-top:0}
   .trows .opener-sw{margin-top:.3rem}
@@ -656,14 +670,15 @@ export const CSS = `
   .rl.whole{color:var(--mut)}
   .rmk{color:var(--dim)}
   .rcm{color:var(--c)}
-  .ghost.done{color:var(--dr);border-color:var(--dr)}
+  .ghost.done{color:var(--dr);box-shadow:inset 0 0 0 1px var(--dr)}
   .sol-lin{display:flex;align-items:center;gap:.7rem;margin-top:.55rem;padding-top:.55rem;
     border-top:1px solid var(--line)}
   .sol-lin code{flex:1;font-family:var(--mono);font-size:.8rem;color:var(--mut);
     overflow-wrap:anywhere}
-  .ghost{padding:.2rem .6rem;border:1px solid var(--line);border-radius:6px;
-    font-size:.74rem;color:var(--mut);white-space:nowrap}
-  .ghost:hover{color:var(--txt);border-color:var(--line2)}
+  .ghost{padding:.28rem .7rem;border-radius:7px;background:var(--row);
+    font-size:.74rem;font-weight:500;color:var(--mut);white-space:nowrap;transition:background .12s,color .12s}
+  .ghost:hover{color:var(--txt);background:var(--row2)}
+  .ghost:active{background:var(--line)}
   .fold{display:flex;align-items:center;gap:.3rem;color:var(--mut);font-size:.8rem;
     margin-top:.6rem}
   .fold:hover{color:var(--txt)}
@@ -819,6 +834,7 @@ export const CSS = `
   .arm-cls{margin-top:.3rem}
   .arm-in{margin:.35rem 0 .6rem .8rem}
   .arm-row{display:grid;grid-template-columns:1fr auto;align-items:center;gap:.6rem}
+  @media (max-width:560px){ .arm-row{grid-template-columns:1fr;gap:.3rem} .arm-row .seg{justify-self:end} }
   .arm-in > .note{margin:0 0 .3rem}
   .drm-hd{margin-bottom:.4rem}
   .trg-row{display:grid;grid-template-columns:minmax(6.5rem,8.5rem) auto auto 1fr;align-items:center;gap:.6rem;margin-top:.3rem}
