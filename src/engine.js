@@ -657,14 +657,17 @@ function qtLB(dom){ buildQL(); const ue = new Int8Array(8); for(let i = 0; i < 8
   return qtLBc(H.permIndex(dom.cp), H.permIndex(ue)); }
 // the setting a state falls under: its corner subset; 0c0 and 4a1, whose bound depends on
 // the bad edges (notation-folded), split in two: '0c0,0e' / '0c0,2-8e', '4a1,4e' / '4a1,0-2e'
-function qtKey(dom){
+// A setting by bad-edge count ('4b2,2e') comes first; without one the subset's own setting
+// counts.  qtNE: a state's corner subset and its bad edges (notation-folded).
+function qtNE(dom){
   const name = htrSubset(dom.cp).name;
-  if(name !== '0c0' && name !== '4a1') return name;
   buildQL(); const ue = new Int8Array(8); for(let i = 0; i < 8; i++) ue[i] = dom.ep[i];
   let e = QL.EB[H.permIndex(ue)]; const raw = QL.CT[H.permIndex(dom.cp)];
   if(raw === 6 || raw === 8 || (raw === 4 && e >= 6)) e = 8 - e;
-  return name === '0c0' ? (e === 0 ? '0c0,0e' : '0c0,2-8e') : (e === 4 ? '4a1,4e' : '4a1,0-2e');
+  return [name, e];
 }
+function qtOld(n, e){ return n === '0c0' ? (e === 0 ? '0c0,0e' : '0c0,2-8e') : n === '4a1' ? (e === 4 ? '4a1,4e' : '4a1,0-2e') : n; }
+function qtLook(qt, n, e){ const v = qt[n + ',' + e + 'e']; return v != null ? v : qt[qtOld(n, e)]; }
 // Bounds that know the quarter turns left: for k = 0..QK, the fewest moves that solve the
 // corners and the slice (QD[k].c, by corner perm x slice perm), or the U/D edges and the
 // slice (QD[k].e), with at most k qt.  A U D' / U' D pair is one 2-move step of 0 qt.
@@ -739,7 +742,7 @@ function qdH(a, b, c, r){
 // 'p2' (bound + 2) or 'any'
 function qtCap(dom, qt){
   if(!qt) return Infinity;
-  const m = qt[qtKey(dom)];
+  const [n, e] = qtNE(dom), m = qtLook(qt, n, e);
   if(m !== 'min' && m !== 'p2') return Infinity;
   return qtLB(dom) + (m === 'p2' ? 2 : 0);
 }
@@ -5796,8 +5799,7 @@ function fePoolMake(x, scramble, goal, fx, fk){
 function qtCapType(h, qt){
   if(!qt || !h || !h.name) return Infinity;
   const n = h.name, e = h.edges;
-  const key = n === '0c0' ? (e === 0 ? '0c0,0e' : '0c0,2-8e') : n === '4a1' ? (e === 4 ? '4a1,4e' : '4a1,0-2e') : n;
-  const m = qt[key];
+  const m = qtLook(qt, n, e);
   if(m !== 'min' && m !== 'p2') return Infinity;
   const lb = n === '0c0' ? (e === 0 ? 0 : 2) : n === '4a1' ? (e === 4 ? 1 : 3) : +n[n.length - 1];
   return lb + (m === 'p2' ? 2 : 0);

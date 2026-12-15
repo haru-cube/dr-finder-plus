@@ -70,7 +70,7 @@ export default function DRFinderPlus(){
   const brkE = brkOn && (brkT.h1 || brkT.ax || brkT.h2) ? brkT : null;
   // DRs read from one RZP (the same first steps): only those up to that RZP's shortest + span
   const [spanOn,setSpanOn]=useState(false), [span,setSpan]=useState(1), [openSpan,setOpenSpan]=useState(false);
-  const [openDrD,setOpenDrD]=useState(false);   // the DR stage's details: subset limits, DR-breaking, one RZP
+  const [openDrD,setOpenDrD]=useState(false);   // the DR stage's details: DR-breaking, one RZP
   const spanE = spanOn ? span : null;
   // the same for DR-Xs (one RZP-Xs), pseudo DR and DR-0cXe (one RZP)
   const FSPAN_DEF = { xs: { on: false, n: 1 }, ps: { on: false, n: 1 }, zc: { on: false, n: 1 } };
@@ -107,7 +107,16 @@ export default function DRFinderPlus(){
   // a saved table from before (one per family): the DR tab's one for all
   const setQtSubAll = v => setQtSubF(v && typeof v === 'object' ? qtSame(v.dr || v[QT_FAMS.find(f => v[f])] || {}) : QT_ALL_DEF());
   const QT_OPT = [['min','min qt'],['p2','min qt +2'],['any','no limit']];
-  const qtValsOf = f => [...new Set(QT_SUBS.map(n => qtSubF[f][n]))];
+  // every subset by bad-edge count ('4b2,2e'); a setting by count comes first, else the
+  // subset's own (QT_SUBS) counts, as in the engine
+  const QT_E4 = [0, 2, 4], QT_E8 = [0, 2, 4, 6, 8];
+  const qtOld = (n, e) => n === '0c0' ? (e === 0 ? '0c0,0e' : '0c0,2-8e') : n === '4a1' ? (e === 4 ? '4a1,4e' : '4a1,0-2e') : n;
+  const qtLook = (t, n, e) => t[n + ',' + e + 'e'] ?? t[qtOld(n, e)] ?? 'min';
+  const qtMinNE = (n, e) => n === '0c0' ? (e === 0 ? 0 : 2) : n === '4a1' ? (e === 4 ? 1 : 3) : +n[2];
+  const QT_CELLS = ['0c0','0c3','0c4','2c3','2c4','2c5','4a1','4a2','4a3','4a4','4b2','4b3','4b4','4b5']
+    .flatMap(n => (n[0] === '4' ? QT_E4 : QT_E8).map(e => [n, e]));
+  const qtSetAll = v => Object.fromEntries([...QT_SUBS.map(n => [n, v]), ...QT_CELLS.map(([n, e]) => [n + ',' + e + 'e', v])]);
+  const qtValsOf = f => [...new Set(QT_CELLS.map(([n, e]) => qtLook(qtSubF[f], n, e)))];
   // DR-Xs, pseudo DR, DR-0cXe: the quarter turns counted from the DR-type state ('from',
   // the slice / layer turns / trigger not counted, against the DR type's subset) or only
   // after the DR ('after', against the DR's subset)
@@ -1614,9 +1623,10 @@ export default function DRFinderPlus(){
           </Branch>
           <Stage k="dr" name="DR">
             <Slider label="Max moves" value={drMax} max={13} color="var(--dr)" onChange={setDR}/>
-            <Opener label="Details" count={[subOn && 'subset limits', brkOn && 'DR-breaking', spanOn && 'RZP +' + span]
+            <Opener label="HTR subsets" count={<span className="cnt-s">{(subOn ? subCount + ' moves' : 'moves off') + ', ' + qtCount}</span>}
+                    onClick={()=>{ setQtFam('dr'); setDview('sub'); setOpenSub(true); }}/>
+            <Opener label="Details" count={[brkOn && 'DR-breaking', spanOn && 'RZP +' + span]
                       .filter(Boolean).join(', ') || 'off'} onClick={()=>setOpenDrD(true)}/>
-            {qtOpener('dr')}
           </Stage>
         </Route>
         </>}
@@ -2259,61 +2269,34 @@ export default function DRFinderPlus(){
         </div>
       </div>)}
 
-      {openSub && (
-      <div className="modal-bg" onClick={()=>{ setOpenSub(false); setDview(null); }}>
+      {openSub && (() => {
+        const dr = qtFam === 'dr';
+        const qtO = m => [['min', '≤' + m], ['p2', '≤' + (m + 2)], ['any', 'any']];
+        const close = () => { setOpenSub(false); setDview(null); };
+        // one value for a set of cells, or null when they differ
+        const one = vs => vs.every(v => v === vs[0]) ? vs[0] : null;
+        const putQ = (subs, es, all, v) => setQtSub(o => { const q = { ...o };
+          for(const n of subs){ for(const e of es) q[n + ',' + e + 'e'] = v; if(all) for(const e of es) q[qtOld(n, e)] = v; }
+          return q; });
+        const putM = (subs, es, v) => { if(!Number.isFinite(v)) return; setSubLim(o => { const q = { ...o };
+          for(const n of subs) for(const e of es) q[n + ',' + e + 'e'] = v; return q; }); };
+        const mvCell = (label, lo, hi, on) => dr && (
+          <div className={'hq-mv' + (subOn ? '' : ' dimmed')}>
+            <CellRange label={label} lo={lo} hi={hi} min={SUB_MIN} max={A.SUB_MAX} onChange={on}/>
+            <span className="sub-v">{lo === hi ? lo : lo + '–' + hi}</span>
+          </div>);
+        return (
+      <div className="modal-bg" onClick={close}>
         <div className="modal" onClick={e=>e.stopPropagation()}>
           <div className="modal-hd">
-            <span>{dview === 'sub' ? 'HTR subset limits'
-                   : dview === 'qt' ? 'HTR subset QT limits'
-                   : dview === 'fin' ? nmT({ dr:'', xs:'DR-Xs: ', ps:'pseudo DR: ', zc:'DR-0cXe: ' }[qtFam]) + 'Finish details'
-                   : 'DR details'}</span>
+            <span>{dr ? 'HTR subsets' : nmT({ xs:'DR-Xs: ', ps:'pseudo DR: ', zc:'DR-0cXe: ' }[qtFam]) + 'QT limits'}</span>
             <button type="button" className="ghost" onClick={()=>{
-              if(!dview || dview === 'sub'){ setSubOn(true); setSubLim({...A.SUB_DEF}); }
-              if(dview !== 'sub') setQtSub(QT_DEF()); }}>Default</button>
-            <button type="button" className="mclose" aria-label="Close" onClick={()=>{ setOpenSub(false); setDview(null); }}>&times;</button>
+              if(dr){ setSubOn(true); setSubLim({...A.SUB_DEF}); }
+              setQtSub(QT_DEF()); }}>Default</button>
+            <button type="button" className="mclose" aria-label="Close" onClick={close}>&times;</button>
           </div>
           <div className="modal-body">
-            {!dview && <>
-              <Opener label="HTR subset limits" onClick={()=>setDview('sub')} sw={{ on: subOn, onChange: setSubOn }} count={subCount}/>
-              <Opener label="HTR subset QT limits" onClick={()=>setDview('qt')} count={qtCount}/>
-            </>}
-            {dview === 'fin' && <>
-              <Opener label="QT limits" onClick={()=>setDview('qt')} count={qtCountOf(qtFam)}/>
-            </>}
-            {dview === 'sub' && <>
-            <div className="dsec-hd"><span>on</span><Switch on={subOn} onChange={setSubOn} label="HTR subset limits"/></div>
-            <div className={'lrows' + (subOn ? '' : ' dimmed')}>
-              {SUB_GROUPS.map(gr=>{
-                const vals = gr.subs.flatMap(n => gr.e.map(e => A.subLimit(subLim, n, e)));
-                const lo = Math.min(...vals), hi = Math.max(...vals);
-                const put = (es, v) => { if(!Number.isFinite(v)) return; setSubLim(o=>{ const q={...o};
-                  for(const n of gr.subs) for(const e of es) q[n + ',' + e + 'e'] = v; return q; }); };
-                const multi = gr.e.length > 1, open = !!openSubG[gr.k];
-                return (
-                <div key={gr.k}>
-                  <div className="subrow" style={{ '--c': STAGE_C.dr }}>
-                    <button type="button" className="opener" aria-expanded={multi ? open : undefined} disabled={!multi}
-                            onClick={()=>setOpenSubG(o=>({ ...o, [gr.k]: !o[gr.k] }))}>
-                      <span className="mv">{gr.label}</span>
-                      {multi && <span className={'chev' + (open ? ' dn' : '')}>{'\u203a'}</span>}
-                    </button>
-                    <CellRange label={gr.label} lo={lo} hi={hi} min={SUB_MIN} max={A.SUB_MAX} onChange={v=>put(gr.e, v)}/>
-                    <span className="sub-v">{lo === hi ? lo : lo + '\u2013' + hi}</span>
-                  </div>
-                  {multi && open && (
-                    <div className="lsub">
-                      {gr.e.map(e=>{ const v = A.subLimit(subLim, gr.subs[0], e), nm = gr.subs.map(n => n + ',' + e + 'e').join('/');
-                        return (
-                        <div className="subrow one" key={e} style={{ '--c': STAGE_C.dr }}>
-                          <span className="sub-nm">{nm}</span>
-                          <CellRange label={nm} lo={v} hi={v} min={SUB_MIN} max={A.SUB_MAX} onChange={v=>put([e], v)}/>
-                          <span className="sub-v">{v}</span>
-                        </div>); })}
-                    </div>)}
-                </div>); })}
-            </div></>}
-            {dview === 'qt' && <>
-            {qtFam !== 'dr' && <>
+            {!dr && <>
               <div className="dsec-hd"><span>count<Help k="qtMode" name="QT count"/></span>
                 <Seg small value={qtModeF[qtFam]} onChange={v=>setQtModeF(o=>({ ...o, [qtFam]: v }))}
                      options={[['from', 'from ' + nmT(QT_FAM_NAME[qtFam])], ['after', 'after DR']]}/></div>
@@ -2321,35 +2304,58 @@ export default function DRFinderPlus(){
                 ? nmT('Every quarter turn from the ' + QT_FAM_NAME[qtFam] + ' on, against its own subset (the slices, layer turns and triggers not counted). The table is shared by all DR types.')
                 : 'The quarter turns after the DR, against the DR\'s subset. The table is shared by all DR types.'}</p>
             </>}
-            <div className="dsec-hd"><span>all</span>
-              <Seg small value={qtAll} onChange={v=>setQtSub(Object.fromEntries(QT_SUBS.map(n=>[n, v])))} options={QT_OPT}/></div>
-            <div className="qtgrid">
-              {QT_ROWS.map(ks=>(
-                <div className="qtsub" key={ks[0]}>
-                  <span className="sname">{ks.map(k=>QT_NAME[k] || k).join('/')}<span className="qtmin">min {qtMin(ks[0])}</span></span>
-                  <Seg small value={qtSub[ks[0]]} onChange={v=>setQtSub(o=>{ const q={...o}; for(const k of ks) q[k]=v; return q; })} options={QT_OPT}/>
-                </div>))}
-            </div></>}
+            {dr && <div className="dsec-hd"><span>move limits<Help k="sub" name="HTR subset limits"/></span>
+              <Switch on={subOn} onChange={setSubOn} label="HTR subset limits"/></div>}
+            <div className="dsec-hd hq-all"><span>QT limits, all<Help k="qtLim" name="QT limits"/></span>
+              <Seg small value={qtAll} onChange={v=>setQtSub(qtSetAll(v))} options={QT_OPT}/></div>
+            <div className="hq">
+              <div className={'hq-row hd' + (dr ? '' : ' qo')}><span>HTR subset</span>{dr && <span>moves</span>}<span>QT</span></div>
+              {SUB_GROUPS.map(gr => {
+                const cells = gr.subs.flatMap(n => gr.e.map(e => [n, e]));
+                const mv = cells.map(([n, e]) => A.subLimit(subLim, n, e));
+                const lo = Math.min(...mv), hi = Math.max(...mv);
+                const qv = one(cells.map(([n, e]) => qtLook(qtSub, n, e)));
+                const m = qtMinNE(gr.subs[0], gr.e[0]);
+                const multi = gr.e.length > 1, open = !!openSubG[gr.k];
+                return (
+                <div key={gr.k}>
+                  <div className={'hq-row' + (dr ? '' : ' qo')} style={{ '--c': STAGE_C.dr }}>
+                    <button type="button" className="opener" aria-expanded={multi ? open : undefined} disabled={!multi}
+                            onClick={()=>setOpenSubG(o=>({ ...o, [gr.k]: !o[gr.k] }))}>
+                      <span className="mv">{gr.label}</span>
+                      {multi && <span className={'chev' + (open ? ' dn' : '')}>{'›'}</span>}
+                    </button>
+                    {mvCell(gr.label, lo, hi, v => putM(gr.subs, gr.e, v))}
+                    <Seg small raw value={qv} onChange={v=>putQ(gr.subs, gr.e, true, v)} options={qtO(m)}/>
+                  </div>
+                  {multi && open && (
+                    <div className="hq-sub">
+                      {gr.e.map(e => { const v = A.subLimit(subLim, gr.subs[0], e), nm = gr.subs.map(n => n + ',' + e + 'e').join('/');
+                        return (
+                        <div className={'hq-row' + (dr ? '' : ' qo')} key={e} style={{ '--c': STAGE_C.dr }}>
+                          <span className="hq-nm">{nm}</span>
+                          {mvCell(nm, v, v, x => putM(gr.subs, [e], x))}
+                          <Seg small raw value={one(gr.subs.map(n => qtLook(qtSub, n, e)))}
+                               onChange={x=>putQ(gr.subs, [e], false, x)} options={qtO(qtMinNE(gr.subs[0], e))}/>
+                        </div>); })}
+                    </div>)}
+                </div>); })}
+            </div>
+            <p className="note">{dr ? 'Moves: the longest DR kept in each HTR subset. ' : ''}QT: the most quarter turns after the DR (the subset's least, +2, or any). Open a subset for one setting per bad-edge count.{dr ? '' : ' The table is the one in the DR tab\'s HTR subsets.'}</p>
           </div>
         </div>
-      </div>)}
+      </div>); })()}
 
       {openDrD && (
       <div className="modal-bg" onClick={()=>setOpenDrD(false)}>
         <div className="modal" onClick={e=>e.stopPropagation()}>
           <div className="modal-hd">
             <span>DR details</span>
-            <button type="button" className="ghost" onClick={()=>{ setSubOn(true); if(A) setSubLim({...A.SUB_DEF});
+            <button type="button" className="ghost" onClick={()=>{
               setBrkOn(false); setBrkT(BRK_DEF); setSpanOn(false); setSpan(1); }}>Default</button>
             <button type="button" className="mclose" aria-label="Close" onClick={()=>setOpenDrD(false)}>&times;</button>
           </div>
           <div className="modal-body pref det">
-            <section>
-              <div className="dsec-hd"><h3 className="chk-l">HTR subset limits<Help k="sub" name="HTR subset limits"/></h3><Switch on={subOn} onChange={setSubOn} label="HTR subset limits"/></div>
-              <div className={'prow' + (subOn ? '' : ' dis')}><span className="cnt-s">{subCount}</span>
-                <button type="button" className="ghost" onClick={()=>{ setOpenDrD(false); setQtFam('dr'); setDview('sub'); setOpenSub(true); }}>
-                  Edit the limits</button></div>
-            </section>
             <section>
               <div className="dsec-hd"><h3 className="chk-l">DR-breaking<Help k="brk" name="DR-breaking"/></h3><Switch on={brkOn} onChange={setBrkOn} label="DR-breaking"/></div>
               <div>

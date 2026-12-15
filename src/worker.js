@@ -855,6 +855,26 @@ export const CSS = `
   .subrow .opener{min-width:0}
   .subrow .opener:disabled{cursor:default}
   .sub-nm{font-family:var(--mono);font-size:.82rem}
+  .hq{display:flex;flex-direction:column}
+  .hq-row{display:grid;grid-template-columns:8.5rem minmax(0,1fr) auto;align-items:center;gap:.7rem;margin-top:.3rem}
+  .hq-row.qo{grid-template-columns:minmax(0,1fr) auto}
+  .hq-row.hd{font-size:.72rem;color:var(--dim);margin-top:0}
+  .hq-row.hd span:last-child{text-align:right}
+  .hq-row .opener{min-width:0}
+  .hq-row .opener:disabled{cursor:default}
+  .hq-row .opener .chev{margin-left:auto}
+  .hq-row .opener .mv{font-family:var(--mono)}
+  .hq-row .seg{justify-self:end}
+  .hq-row .seg button{min-width:2.5rem}
+  .hq-mv{display:grid;grid-template-columns:minmax(0,1fr) 3rem;align-items:center;gap:.5rem;min-width:0}
+  .hq-mv.dimmed{opacity:.35;pointer-events:none}
+  .hq-sub{margin:.15rem 0 .45rem 1rem}
+  .hq-sub .hq-row{grid-template-columns:7.5rem minmax(0,1fr) auto;margin-top:.2rem}
+  .hq-sub .hq-row.qo{grid-template-columns:minmax(0,1fr) auto}
+  .hq-nm{font-family:var(--mono);font-size:.82rem;padding-left:.2rem}
+  .hq-all{margin-top:.9rem}
+  @media (max-width:560px){ .hq-row, .hq-sub .hq-row{grid-template-columns:minmax(0,1fr) auto;row-gap:.35rem}
+    .hq-row .hq-mv{grid-column:1 / -1;order:3} .hq-row.hd span:nth-child(2){display:none} }
   .sub-v{font-family:var(--mono);font-weight:600;font-size:.88rem;color:var(--c);text-align:right;white-space:nowrap}
   .mtr.crng{height:16px}
   .mtr .c.h{background:var(--c);opacity:.4}
