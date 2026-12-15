@@ -1,7 +1,7 @@
 // DR finder Plus — the page
 import { useState, useMemo, useEffect, useRef, Fragment } from "react";
 import { AX, CAP, CSS, LABEL, STOPPED, __scrQ, callEngine, engineWarm, laneOf, scrFill, scrMake, scrQSave, stopEngine } from "./worker.js";
-import { Branch, BrkOpts, CUBE_COL, Car, CellRange, Check, CountSwitch, CubeNet, DRM_DEF, DrmHd, EO_AX_ROWS, GearIcon, GroupRows, HELP_CFG, Help, LIM_PLUS, NAMES, NAME_OPTS, NissBox, NumIn, Opener, PREF_DEF, PREF_KEYS, PREF_PAGES, PREF_VER, PSec, RECON_SAMPLES, RZP_DEF, ReconPreview, Route, RzpStage, STAGE_C, Seg, Slider, SolCard, Stage, Switch, TRG_DEF_SET, TrgRows, coRead, copyText, drLabel, drmConv, drmKeyOf, drmMap, drmT, drmTop, eoLabel, famLabel, fixDrm, fixTrg, fxNarrower, nMoves, nissSum, nmT, qtNarrower, reconSample, reconText, sepOf, useRzp } from "./controls.jsx";
+import { Branch, BrkOpts, CUBE_COL, Car, CellRange, Check, CountSwitch, CubeNet, DRM_DEF, EO_AX_ROWS, GearIcon, GroupRows, HELP_CFG, Help, LIM_PLUS, NAMES, NAME_OPTS, NissBox, NumIn, Opener, PREF_DEF, PREF_KEYS, PREF_PAGES, PREF_VER, PSec, RECON_SAMPLES, RZP_DEF, ReconPreview, Route, RzpStage, STAGE_C, Seg, Slider, SolCard, Stage, Switch, TRG_DEF_SET, TrgRows, coRead, copyText, drLabel, drmConv, drmKeyOf, drmMap, drmOwn, drmT, drmTop, eoLabel, famLabel, fixDrm, fixTrg, fxNarrower, nMoves, nissSum, nmT, qtNarrower, reconSample, reconText, sepOf, useRzp } from "./controls.jsx";
 import { set__NAMES, set__HELP_CFG, set__LIM_PLUS } from "./controls.jsx";
 export default function DRFinderPlus(){
   const A = typeof window!=='undefined' ? window.__DRCORE : null;
@@ -31,6 +31,9 @@ export default function DRFinderPlus(){
   const [armSw,setArmSw]=useState(false), [openRzpD,setOpenRzpD]=useState(false);
   const [armMode,setArmMode]=useState('sub7'), [armPct,setArmPct]=useState(30);
   const [armCls,setArmCls]=useState('4c4e');
+  const [armOpenC,setArmOpenC]=useState({});     // the Switch rule's classes that are open
+  // classes set to switch always / never, whatever their ARM and pairs: { '4c4e': 'always' | 'never' }
+  const [armForce,setArmForce]=useState({});
   // the custom rule: for each "class|ARM", the fewest pairs at which it switches (it switches
   // at that many pairs or more), or -1 for never.  The search takes it as the keys
   // "class|ARM|pairs" that switch.
@@ -377,7 +380,7 @@ export default function DRFinderPlus(){
     eoMax:[eoMax,setEoMax], rzpMax:[rzpMax,setRzpMax], drMax:[drMax,setDrMax], waEo:[waEo,setWaEo], waRzp:[waRzp,setWaRzp],
     nissEO:[nissEO,setNissEO], rzpBefore:[rzpBefore,setRzpBefore], rzpDuring:[rzpDuring,setRzpDuring], trg:[trg,setTrg],
     rzpBy:[rzpBy,setRzpBy], rzpByLen:[rzpByLen,setRzpByLen], rzpByN:[rzpByN,setRzpByN],
-    armSw:[armSw,setArmSw], armMode:[armMode,setArmMode], armPct:[armPct,setArmPct], armThr:[armThr,setArmThr],
+    armSw:[armSw,setArmSw], armMode:[armMode,setArmMode], armPct:[armPct,setArmPct], armThr:[armThr,setArmThr], armForce:[armForce,v=>setArmForce(v && typeof v === 'object' ? v : {})],
     subOn:[subOn,setSubOn], brkOn:[brkOn,setBrkOn], brkT:[brkT,setBrkT], spanOn:[spanOn,setSpanOn], span:[span,setSpan],
     fspan:[fspan,setFspan], qtSubF:[qtSubF,setQtSubAll], qtModeF:[qtModeF,v=>setQtModeF(v && typeof v === 'object' ? { xs:'after', ps:'after', zc:'after', ...v } : { xs:'after', ps:'after', zc:'after' })], useRZP:[useRZP,setUseRZP], stepR:[stepR,setStepR],
     psEo0:[psEo0,setPsEo0], psNiss0:[psNiss0,setPsNiss0], psFixMode:[psFixMode,setPsFixMode], psFixLen:[psFixLen,setPsFixLen], psFixPlus:[psFixPlus,setPsFixPlus], psAfter:[psAfter,setPsAfter], zcOnR:[zcOnR,setZcOnR], zcEoOn:[zcEoOn,setZcEoOn],
@@ -418,7 +421,7 @@ export default function DRFinderPlus(){
                             before: true, by: 'all', byLen: 3, byN: 50, trg: null, drm: DRM_DEF });
   const defSnap = () => ({
     eoMax: 4, rzpMax: 5, drMax: 11, waEo: 1, waRzp: 3, nissEO: true, rzpBefore: true, rzpDuring: false, trg: TRG_DEF(),
-    rzpBy: 'all', rzpByLen: 3, rzpByN: 50, armSw: false, armMode: 'sub7', armPct: 30, armThr: {},
+    rzpBy: 'all', rzpByLen: 3, rzpByN: 50, armSw: false, armMode: 'sub7', armPct: 30, armThr: {}, armForce: {},
     subOn: true, brkOn: false, brkT: BRK_DEF, spanOn: false, span: 1, fspan: FSPAN_DEF, qtSubF: QT_ALL_DEF(),
     qtModeF: { xs: 'after', ps: 'after', zc: 'after' }, useRZP: true, stepR: true,
     psEo0: 1, psNiss0: false, psFixMode: 'plus', psFixLen: 8, psFixPlus: 4, psAfter: 7, zcOnR: true, zcEoOn: true, zcShOn: true, zcSh: 1, zcShNiss: false, zcDrMode: 'plus',
@@ -953,7 +956,7 @@ export default function DRFinderPlus(){
   const drLimR = { eo:eoMax, rzp:rzpMax, dr:drDepth, waEo, waRzp,
     stepR, stepD, rzpS, drS, waRzpS, efRzpS, stepW, stepF, waTrg, waUseRZP: waRzpOn,
     nissEO, rzpBefore, rzpBeforeBy: rzpBy, rzpBeforeLen: rzpByLen, rzpBeforeN: rzpByN,
-    rzpDuring, triggers:trg, pairEO, pairEOMax, useRZP, armSw, armMode, armPct, armSet,
+    rzpDuring, triggers:trg, pairEO, pairEOMax, useRZP, armSw, armMode, armPct, armSet, armForce,
     efEom, efRzp, efTrg, subLim:subLimE, qt: qtE, brk: brkE, ...drmLims };
   const FROM_OPTS = {
     DR: [['all','all'],['eo','EO'],['wa','wrong-axis EO'],['ef','EO-free']],
@@ -1025,7 +1028,7 @@ export default function DRFinderPlus(){
       loose: fromNow !== 'all' && !rzpNow ? kindsOf({ dr: drTries, xs: xsTries, ps: psTries, zc: zcTries }) : null,
       strict: rzpNow ? kindsOf({ dr: [drLimR], xs: [xsSet], ps: [psSet], zc: [zcSet] }) : null };
   }, [fromNow, rzpNow, ltab, A, res, raw, resScr, JSON.stringify(qtE), eoMax, rzpMax, drDepth, waEo, waRzp,
-      stepR, stepD, rzpS, drS, waRzpS, efRzpS, stepW, stepF, waTrg, waRzpOn, nissEO, rzpBefore, rzpBy, rzpByLen, rzpByN, rzpDuring, trg, armSw, armMode, armPct, armSet, armSet,
+      stepR, stepD, rzpS, drS, waRzpS, efRzpS, stepW, stepF, waTrg, waRzpOn, nissEO, rzpBefore, rzpBy, rzpByLen, rzpByN, rzpDuring, trg, armSw, armMode, armPct, armSet, JSON.stringify(armForce),
       pairEO, pairEOMax, useRZP, efEom, efRzp, efTrg, subLimE, xsKey, zcKey, JSON.stringify(psSet)]);
   const kindsAt = x => { if(!fromKinds) return null;
     return (fromKinds.strict || fromKinds.loose).get(x.goal + '|' + A.fmt(x)) || new Set(); };
@@ -1184,13 +1187,13 @@ export default function DRFinderPlus(){
       return A.verbalise(raw.list, { eo:eoMax, rzp:rzpMax, dr:drDepth, waEo, waRzp,
                                      stepR, stepD, rzpS, drS, waRzpS, efRzpS, stepW, stepF, waTrg, waUseRZP: waRzpOn,
                                      nissEO, rzpBefore, rzpBeforeBy: rzpBy, rzpBeforeLen: rzpByLen, rzpBeforeN: rzpByN,
-                                     rzpDuring, triggers:trg, armSw, armMode, armPct, armSet,
+                                     rzpDuring, triggers:trg, armSw, armMode, armPct, armSet, armForce,
                                      pairEO, pairEOMax, useRZP, eoFree,
                                      efEom, efRzp, efTrg, subLim:subLimE,
                                      edh, wrongAxis, qt: qtE, brk: brkE, span: spanE, ...drmLims }, raw.scramble);
     }catch(e){ return []; }
   }, [raw, A, JSON.stringify(qtE), JSON.stringify(drmLims), eoMax, rzpMax, drDepth, waEo, waRzp, stepR, stepD, rzpS, drS, waRzpS, efRzpS, stepW, stepF, waTrg, waRzpOn,
-      nissEO, rzpBefore, rzpBy, rzpByLen, rzpByN, rzpDuring, trg, armSw, armMode, armPct, armSet,
+      nissEO, rzpBefore, rzpBy, rzpByLen, rzpByN, rzpDuring, trg, armSw, armMode, armPct, armSet, JSON.stringify(armForce),
       pairEO, pairEOMax, useRZP, eoFree, efEom, efRzp, efTrg, subLimE, edh, wrongAxis, JSON.stringify(brkE), spanE]);
   // EO -> AR -> DR, read on its own (the other routes off), so its best is its own even
   // where a solution also reads as EDH
@@ -1403,12 +1406,14 @@ export default function DRFinderPlus(){
   const PS_CLS = ['4c4e', '3c2e', '4c2e', '7c8e'];   // the classes the pseudo DR RZP reads
   // RZP limits by DRM, in a trigger dialog: the mode (switching to "by DRM" starts every
   // class at the stage's limit, or at its own from before) and the per-row sliders
-  const drmCtl = (d, setD, base, plus, max, keys) => ({ d,
-    mode: same => setD(o => same ? { ...o, same: true }
-      : { same: false, m: Object.fromEntries([...new Set(keys.map(drmKeyOf))].map(k => [k, o.m[k] != null ? Math.min(o.m[k], max) : base])) }),
-    lim: d.same ? null : { max, plus,
-      get: k => { const v = d.m[drmKeyOf(k)]; return v != null ? v : base; },
-      set: (k, v) => setD(o => ({ ...o, m: { ...o.m, [drmKeyOf(k)]: v } })) } });
+  // RZP limits by DRM, in a trigger dialog: each DRM takes the stage's limit or has its own
+  // (which starts at the stage's); rows of the same DRM share it
+  const drmCtl = (d, setD, base, plus, max) => ({ d, lim: { max, plus,
+    own: k => d.m[drmKeyOf(k)] != null,
+    get: k => { const v = d.m[drmKeyOf(k)]; return v != null ? v : base; },
+    setOwn: (k, on) => setD(o => { const m = { ...o.m }, kk = drmKeyOf(k);
+      if(on) m[kk] = Math.min(base, max); else delete m[kk]; return drmOwn(m); }),
+    set: (k, v) => setD(o => drmOwn({ ...o.m, [drmKeyOf(k)]: v })) } });
   const laneCtl = (r, wMax, keys) => drmCtl(r.drm, r.setDrm, r.step ? r.s : r.max, r.step, (r.step ? 2 : wMax) + P1, keys);
   const TRK = A ? A.TRIGGER_DRM : [];
   const ctlDr = drmCtl(rzpDrm, setRzpDrm, stepR ? rzpS : rzpMax, stepR, (stepR ? 2 : 7) + P1, TRK);
@@ -1416,8 +1421,8 @@ export default function DRFinderPlus(){
   const ctlEf = drmCtl(efRzpDrm, setEfRzpDrm, stepF ? efRzpS : efRzp, stepF, (stepF ? 2 : 4) + P1, EF.map(r => r.rzp));
   const ctlXs = drmCtl(xsRzpDrm, setXsRzpDrm, xsRzpStep ? xsRzpS : xsRzp, xsRzpStep, (xsRzpStep ? 2 : 4) + P1,
                        [...TRK, ...(A ? A.XS_FE_CLASS : [])]);
-  const byDrm = d => !d.same;
-  const drmNote = d => d.same ? null : <span className="cnt-s"> · limit by DRM</span>;
+  const byDrm = d => false;           // (the stage's limit stays for the DRMs without their own)
+  const drmNote = d => { const n = Object.keys(d.m).length; return n ? <span className="cnt-s"> · {n} by DRM</span> : null; };
   // the trigger dialog: the DR tab's set or one RZP lane's own
   const TRG_T = { dr: { trg, set: setTrg, name: 'DR triggers', ctl: ctlDr },
                   psn: { trg: psRN.trgE, set: psRN.setTrg, name: 'pseudo DR (EO): triggers', ps: true, ctl: laneCtl(psRN, 7, PS_CLS) },
@@ -2013,7 +2018,6 @@ export default function DRFinderPlus(){
             <button type="button" className="mclose" aria-label="Close" onClick={()=>setOpenXsT(false)}>&times;</button>
           </div>
           <div className="modal-body pref">
-            <DrmHd ctl={ctlXs}/>
             <h3>DR triggers</h3>
             <TrgRows trg={xsTrgE} set={setXsTrg} lim={ctlXs.lim}/>
             <h3>{nmT('DR-Xs triggers')}</h3>
@@ -2072,7 +2076,7 @@ export default function DRFinderPlus(){
           <div className="modal-hd">
             <span>DR: NISS</span>
             <button type="button" className="ghost" onClick={()=>{ setRzpBefore(true); setRzpBy('all'); setRzpByLen(3); setRzpByN(50); setRzpDuring(false);
-              setArmSw(false); setArmMode('sub7'); setArmPct(30); setArmThr({}); }}>Default</button>
+              setArmSw(false); setArmMode('sub7'); setArmPct(30); setArmThr({}); setArmForce({}); }}>Default</button>
             <button type="button" className="mclose" aria-label="Close" onClick={()=>setOpenRzpD(false)}>&times;</button>
           </div>
           <div className="modal-body">
@@ -2093,69 +2097,103 @@ export default function DRFinderPlus(){
                 <span className="zval">{armPct}%</span>
               </span></div>
             {(() => {
-              // the classes of the selected DR triggers, in the order of the trigger list
+              // the classes of the selected DR triggers, in the order of the trigger list; each is a
+              // row that opens to its table
               const classes = [...new Set(TRGDRM.filter((c, i) => trg[i]))];
-              const cls = classes.includes(armCls) ? armCls : classes[0];
               const arName = k => drmT('AR-' + k[0] + 'c' + k[1] + 'e');
-              // every (ARM, pairs) of this class that can occur, with its sub-7 rate
-              const cells = A ? [...A.SUB7].filter(([k]) => k.startsWith(cls + '|'))
-                .map(([k, v]) => { const [, arm, pr] = k.split('|'); return { arm, p: +pr, v }; }) : [];
-              const pairs = [...new Set(cells.map(c => c.p))].sort((x, y) => y - x);
               const custom = armMode === 'custom';
-              const passes = c => armMode === 'sub7' ? c.v >= armPct
+              const cellsOf = cls => A ? [...A.SUB7].filter(([k]) => k.startsWith(cls + '|'))
+                .map(([k, v]) => { const [, arm, pr] = k.split('|'); return { arm, p: +pr, v }; }) : [];
+              const thrOfC = (cls, arm) => { const n = armThrE[cls + '|' + arm]; return n == null ? -1 : n; };
+              const passes = (cls, c) => custom ? (thrOfC(cls, c.arm) >= 0 && c.p >= thrOfC(cls, c.arm))
+                : armMode === 'sub7' ? c.v >= armPct
                 : (() => { const R = A && A.ARM_RULES[cls]; if(!R) return true;
                            return c.p >= R.all || (R.by[c.p] || []).includes(c.arm); })();
-              const rate = (arm, p) => { const c = cells.find(x => x.arm === arm && x.p === p); return c ? c.v : null; };
-              // custom: each ARM sits in the row of its threshold (it switches at that many pairs
-              // or more), or in "never" below 0 pairs; it is dragged to another row to change it
-              const arms = [...new Set(cells.map(c => c.arm))]
-                .sort((x, y) => Math.max(...cells.filter(c => c.arm === y).map(c => c.v)) - Math.max(...cells.filter(c => c.arm === x).map(c => c.v)));
-              const thr = arm => { const n = armThrE[cls + '|' + arm]; return n == null ? -1 : n; };
-              const rows = [...pairs, -1];
-              const setThr = (arm, n) => setArmThr(o => ({ ...(Object.keys(o).length ? o : armThr30), [cls + '|' + arm]: n }));
-              // the row under the pointer (the dragged chip itself sits under it, so look through it)
-              const rowAt = e => { const td = document.elementsFromPoint(e.clientX, e.clientY)
-                  .find(el => el.matches && el.matches('td[data-thr]'));
-                return td ? +td.dataset.thr : null; };
-              const chip = (arm, at) => { const k = cls + '|' + arm, d = armDrag && armDrag.k === k ? armDrag : null;
-                const v = at >= 0 ? rate(arm, at) : null;
-                return <button type="button" key={arm} className={'arm-c arm-b' + (d && d.moved ? ' drag' : '')}
-                  aria-label={arName(arm) + (at >= 0 ? ', switches at ' + at + ' pairs or more' : ', never switches') + '. Arrow keys move it.'}
-                  style={d && d.moved ? { transform: 'translate(' + d.dx + 'px,' + d.dy + 'px)' } : undefined}
-                  onKeyDown={e => { const r = rows.indexOf(at);
-                    if(e.key === 'ArrowUp' && r > 0){ e.preventDefault(); setThr(arm, rows[r - 1]); }
-                    if(e.key === 'ArrowDown' && r < rows.length - 1){ e.preventDefault(); setThr(arm, rows[r + 1]); } }}
-                  onPointerDown={e => { if(e.button) return; try{ e.currentTarget.setPointerCapture(e.pointerId); }catch(_){}
-                    setArmDrag({ k, x0: e.clientX, y0: e.clientY, dx: 0, dy: 0, moved: false, over: at }); }}
-                  onPointerMove={e => { if(!d) return; const dx = e.clientX - d.x0, dy = e.clientY - d.y0;
-                    setArmDrag({ ...d, dx, dy, moved: d.moved || Math.hypot(dx, dy) > 5, over: rowAt(e) }); }}
-                  onPointerUp={e => { if(!d) return; const to = d.moved ? rowAt(e) : null;
-                    setArmDrag(null); if(to != null && to !== at) setThr(arm, to); }}
-                  onPointerCancel={() => setArmDrag(null)}>{arName(arm)}{v != null && <> <i>{v.toFixed(1)}%</i></>}</button>; };
+              // a class can be set to switch always / never, whatever its ARM and pairs, on top of
+              // the rule (which stays as it was for the classes left to it)
+              const forceOf = cls => armForce[cls] || 'rule';
+              const setForce = (list, v) => { if(v !== 'rule') setArmSw(true);
+                setArmForce(o => { const q = { ...o };
+                  for(const c of list){ if(v === 'rule') delete q[c]; else q[c] = v; } return q; }); };
+              const sumOf = cls => { const f = armForce[cls]; if(f) return f;
+                const cs = cellsOf(cls), y = cs.filter(c => passes(cls, c)).length;
+                return y === cs.length ? 'always' : !y ? 'never' : y + ' of ' + cs.length + ' switch'; };
+              const tableOf = cls => {
+                const cells = cellsOf(cls);
+                const pairs = [...new Set(cells.map(c => c.p))].sort((x, y) => y - x);
+                const rate = (arm, p) => { const c = cells.find(x => x.arm === arm && x.p === p); return c ? c.v : null; };
+                // custom: each ARM sits in the row of its threshold (it switches at that many pairs
+                // or more), or in "never" below 0 pairs; it is dragged to another row to change it
+                const arms = [...new Set(cells.map(c => c.arm))]
+                  .sort((x, y) => Math.max(...cells.filter(c => c.arm === y).map(c => c.v)) - Math.max(...cells.filter(c => c.arm === x).map(c => c.v)));
+                const thr = arm => thrOfC(cls, arm);
+                const rows = [...pairs, -1];
+                const setThr = (arm, n) => setArmThr(o => ({ ...(Object.keys(o).length ? o : armThr30), [cls + '|' + arm]: n }));
+                // the row under the pointer (the dragged chip itself sits under it, so look through it)
+                const rowAt = e => { const td = document.elementsFromPoint(e.clientX, e.clientY)
+                    .find(el => el.matches && el.matches('td[data-thr]'));
+                  return td && td.dataset.cls === cls ? +td.dataset.thr : null; };
+                const chip = (arm, at) => { const k = cls + '|' + arm, d = armDrag && armDrag.k === k ? armDrag : null;
+                  const v = at >= 0 ? rate(arm, at) : null;
+                  return <button type="button" key={arm} className={'arm-c arm-b' + (d && d.moved ? ' drag' : '')}
+                    aria-label={arName(arm) + (at >= 0 ? ', switches at ' + at + ' pairs or more' : ', never switches') + '. Arrow keys move it.'}
+                    style={d && d.moved ? { transform: 'translate(' + d.dx + 'px,' + d.dy + 'px)' } : undefined}
+                    onKeyDown={e => { const r = rows.indexOf(at);
+                      if(e.key === 'ArrowUp' && r > 0){ e.preventDefault(); setThr(arm, rows[r - 1]); }
+                      if(e.key === 'ArrowDown' && r < rows.length - 1){ e.preventDefault(); setThr(arm, rows[r + 1]); } }}
+                    onPointerDown={e => { if(e.button) return; try{ e.currentTarget.setPointerCapture(e.pointerId); }catch(_){}
+                      setArmDrag({ k, x0: e.clientX, y0: e.clientY, dx: 0, dy: 0, moved: false, over: at }); }}
+                    onPointerMove={e => { if(!d) return; const dx = e.clientX - d.x0, dy = e.clientY - d.y0;
+                      setArmDrag({ ...d, dx, dy, moved: d.moved || Math.hypot(dx, dy) > 5, over: rowAt(e) }); }}
+                    onPointerUp={e => { if(!d) return; const to = d.moved ? rowAt(e) : null;
+                      setArmDrag(null); if(to != null && to !== at) setThr(arm, to); }}
+                    onPointerCancel={() => setArmDrag(null)}>{arName(arm)}{v != null && <> <i>{v.toFixed(1)}%</i></>}</button>; };
+                return custom ? (
+                  <table className="arm-t">
+                    <thead><tr><th>pairs</th><th>switches at this many pairs or more</th></tr></thead>
+                    <tbody>{rows.map(pr => (
+                      <tr key={pr}><td>{pr >= 0 ? pr : 'never'}</td>
+                        <td data-thr={pr} data-cls={cls} className={armDrag && armDrag.moved && armDrag.k.startsWith(cls + '|') && armDrag.over === pr ? 'arm-over' : ''}>
+                          {arms.filter(a => thr(a) === pr).map(a => chip(a, pr))}</td></tr>))}</tbody>
+                  </table>) : (
+                  <table className="arm-t">
+                    <thead><tr><th>pairs</th><th>switch</th><th>do not switch</th></tr></thead>
+                    <tbody>{pairs.map(pr => {
+                      const row = cells.filter(c => c.p === pr).sort((x, y) => y.v - x.v);
+                      const yes = row.filter(c => passes(cls, c)), no = row.filter(c => !passes(cls, c));
+                      const list = l => l.map(c => <span className="arm-c" key={c.arm}>{arName(c.arm)} <i>{c.v.toFixed(1)}%</i></span>);
+                      return (<tr key={pr}><td>{pr}</td>
+                        <td>{!no.length ? <b>always</b> : !yes.length ? <b>never</b> : list(yes)}</td>
+                        <td>{no.length && yes.length ? list(no) : ''}</td></tr>);
+                    })}</tbody>
+                  </table>); };
               return (<div className={armSw ? '' : 'dimmed'}>
-                <h3 className="arm-h">Switch rule {armMode === 'sub7' ? 'at sub-7 \u2265 ' + armPct + '%' : custom ? '(custom: drag an ARM to the fewest pairs it switches at)' : 'by the table'}</h3>
-                {classes.length > 1 && <Seg small raw value={cls} onChange={setArmCls}
-                                            options={classes.map(c => [c, drmT('DR-' + c)])}/>}
-                {custom ? (
-                <table className="arm-t">
-                  <thead><tr><th>pairs</th><th>switches at this many pairs or more</th></tr></thead>
-                  <tbody>{rows.map(pr => (
-                    <tr key={pr}><td>{pr >= 0 ? pr : 'never'}</td>
-                      <td data-thr={pr} className={armDrag && armDrag.moved && armDrag.k.startsWith(cls + '|') && armDrag.over === pr ? 'arm-over' : ''}>
-                        {arms.filter(a => thr(a) === pr).map(a => chip(a, pr))}</td></tr>))}</tbody>
-                </table>) : (
-                <table className="arm-t">
-                  <thead><tr><th>pairs</th><th>switch</th><th>do not switch</th></tr></thead>
-                  <tbody>{pairs.map(pr => {
-                    const row = cells.filter(c => c.p === pr).sort((x, y) => y.v - x.v);
-                    const yes = row.filter(passes), no = row.filter(c => !passes(c));
-                    const list = l => l.map(c => <span className="arm-c" key={c.arm}>{arName(c.arm)} <i>{c.v.toFixed(1)}%</i></span>);
-                    return (<tr key={pr}><td>{pr}</td>
-                      <td>{!no.length ? <b>always</b> : !yes.length ? <b>never</b> : list(yes)}</td>
-                      <td>{no.length && yes.length ? list(no) : ''}</td></tr>);
-                  })}</tbody>
-                </table>)}
-                <p className="note">DR-{cls} after the switch. AR-XcYe: X corners whose DR-colour sticker faces the third axis, Y DR-slice edges in the third axis's slice. % is the chance of a DR in 6 moves or fewer.{armMode === 'table' && !(A && A.ARM_RULES[cls]) ? ' The table has no rule for this class, so it is not cut.' : ''}</p>
+                <div className="arm-hd">
+                  <h3 className="arm-h">Switch rule {armMode === 'sub7' ? 'at sub-7 ≥ ' + armPct + '%' : custom ? '(custom)' : 'by the table'}</h3>
+                  <span className="arm-all">all classes
+                    <button type="button" className="ghost" onClick={() => setForce(classes, 'rule')}>Rule</button>
+                    <button type="button" className="ghost" onClick={() => setForce(classes, 'always')}>Always</button>
+                    <button type="button" className="ghost" onClick={() => setForce(classes, 'never')}>Never</button></span>
+                </div>
+                {classes.map(cls => { const op = !!armOpenC[cls];
+                  return (
+                  <div key={cls} className="arm-cls">
+                    <div className="arm-row">
+                      <button type="button" className="opener" aria-expanded={op} onClick={() => setArmOpenC(o => ({ ...o, [cls]: !o[cls] }))}>
+                        <span className="mv">{drmT('DR-' + cls)}</span>
+                        <span className="cnt">{sumOf(cls)}</span>
+                        <span className={'chev' + (op ? ' dn' : '')}>{'›'}</span>
+                      </button>
+                      <Seg small value={forceOf(cls)} onChange={v => setForce([cls], v)}
+                           options={[['rule', 'Rule'], ['always', 'Always'], ['never', 'Never']]}/>
+                    </div>
+                    {op && <div className={'arm-in' + (armForce[cls] ? ' dimmed' : '')}>
+                      {custom && <p className="note">Drag an ARM to the fewest pairs it switches at.</p>}
+                      {tableOf(cls)}
+                      {armMode === 'table' && !(A && A.ARM_RULES[cls]) && <p className="note">The table has no rule for this class, so it is not cut.</p>}
+                    </div>}
+                  </div>); })}
+                <p className="note">After the switch: DR-XcYe of the RZP. AR-XcYe: X corners whose DR-colour sticker faces the third axis, Y DR-slice edges in the third axis's slice. % is the chance of a DR in 6 moves or fewer. Always / Never: that class switches always / never, whatever its ARM and pairs (the rule is kept for the others).</p>
               </div>);
             })()}
           </div>
@@ -2389,7 +2427,6 @@ export default function DRFinderPlus(){
             <button type="button" className="mclose" aria-label="Close" onClick={()=>setOpenEF(false)}>&times;</button>
           </div>
           <div className="modal-body">
-            <DrmHd ctl={ctlEf}/>
             <GroupRows trg={efTrg} set={setEfTrg} lim={ctlEf.lim}
                        items={EF.map(r => ({ label: r.t.join(', '), drm: r.rzp.split(' ')[0], n: Math.min(...r.t.map(nMoves)), k: r.rzp }))}/>
           </div>
@@ -2412,7 +2449,6 @@ export default function DRFinderPlus(){
             <button type="button" className="mclose" aria-label="Close" onClick={()=>setOpenWaT(false)}>&times;</button>
           </div>
           <div className="modal-body">
-            <DrmHd ctl={ctlWa}/>
             <GroupRows trg={waTrg} set={setWaTrg} lim={ctlWa.lim}
                        items={WAG.map(g => ({ label: g.t, drm: g.rzp.replace(/^DR-/, '').split(' ')[0], n: nMoves(g.t), k: g.rzp.replace(/^DR-/, '') }))}/>
           </div>
@@ -2453,7 +2489,6 @@ export default function DRFinderPlus(){
             <button type="button" className="mclose" aria-label="Close" onClick={()=>setOpenTrg(false)}>&times;</button>
           </div>
           <div className="modal-body">
-            <DrmHd ctl={tD.ctl}/>
             <TrgRows trg={tD.trg} set={tD.set} dis={tD.ps ? (i => !PS_CLS.includes(TRGDRM[i])) : null} lim={tD.ctl.lim}/>
           </div>
         </div>

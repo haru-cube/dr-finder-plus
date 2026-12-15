@@ -810,11 +810,19 @@ export const CSS = `
   .lsub .lone span{flex:1;font-family:var(--mono);font-size:.82rem}
   .lrows.dimmed{opacity:.4}
   .sub-lbl{display:flex;align-items:center;gap:.3rem;font-size:.8rem;color:var(--mut);margin:.55rem 0 -.1rem}
-  .trg-lim{display:grid;grid-template-columns:2.6rem 1fr 3rem;align-items:center;gap:.6rem;margin:.3rem 0 .45rem 1rem}
-  .trg-lim .tl-l{font-size:.74rem;color:var(--mut)}
-  .drm-hd{margin-bottom:.4rem}
-  .drm-off .mtr{opacity:.35;pointer-events:none}
-  .drm-off .mtr-v{font-family:"IBM Plex Sans",system-ui,sans-serif;font-size:.8rem;font-weight:500}
+  .arm-hd{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:.4rem .8rem;margin:.6rem 0 .3rem}
+  .arm-hd .arm-h{margin:0}
+  .arm-all{display:flex;align-items:center;gap:.4rem;font-size:.78rem;color:var(--mut)}
+  .arm-cls{margin-top:.3rem}
+  .arm-in{margin:.35rem 0 .6rem .8rem}
+  .arm-row{display:grid;grid-template-columns:1fr auto;align-items:center;gap:.6rem}
+  .arm-in > .note{margin:0 0 .3rem}
+  .trg-row{display:grid;grid-template-columns:minmax(6.5rem,8.5rem) auto auto 1fr;align-items:center;gap:.6rem;margin-top:.3rem}
+  .trg-row .opener{min-width:0}
+  .trg-row.off .opener .cnt{color:var(--dim)}
+  .trg-row .tl-sl{display:grid;grid-template-columns:1fr 2.4rem;align-items:center;gap:.5rem;min-width:0}
+  .trg-row .tl-sl.same{opacity:.35;pointer-events:none}
+  @media (max-width:640px){ .trg-row{grid-template-columns:auto 1fr auto;row-gap:.35rem} .trg-row .opener{grid-column:1 / 3} .trg-row .seg{grid-column:1} .trg-row .tl-sl{grid-column:2 / 4} }
   .subrow{display:grid;grid-template-columns:9.5rem 1fr 3.4rem;align-items:center;gap:.7rem;margin-top:.3rem}
   .subrow.one{grid-template-columns:8.5rem 1fr 3.4rem;margin-top:0}
   .subrow .opener{min-width:0}

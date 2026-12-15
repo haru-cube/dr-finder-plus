@@ -39,7 +39,7 @@ export function GroupRows({ items, trg, set, dis, lim }){
             const on = ok.filter(i => trg[i]).length;
             return (
               <div key={k} className={ok.length ? '' : 'dis'}>
-                <div className={'opener-sw' + (on ? '' : ' off')}>
+                <div className={(lim ? 'trg-row' : 'opener-sw') + (on ? '' : ' off')}>
                   <button type="button" className="opener" aria-expanded={!!open[k]}
                           onClick={() => setOpen(o => ({ ...o, [k]: !o[k] }))}>
                     <span className="mv">{drmT(r.drm)}</span>
@@ -48,14 +48,17 @@ export function GroupRows({ items, trg, set, dis, lim }){
                   </button>
                   <Switch on={ok.length > 0 && on === ok.length} label={n + ' moves ' + drmT(r.drm)}
                           onChange={v => { const a = [...trg]; for(const i of ok) a[i] = v; set(a); }}/>
+                  {/* the RZP limit of this DRM: the stage's, or one of its own (shared by its rows) */}
+                  {lim && ok.length > 0 && (() => { const own = lim.own(r.drm), v = lim.get(r.drm);
+                    return <>
+                      <Seg small value={own ? 'drm' : 'same'} onChange={x => lim.setOwn(r.drm, x === 'drm')}
+                           options={[['same', 'Same as RZP'], ['drm', 'By DRM']]}/>
+                      <span className={'tl-sl' + (own ? '' : ' same')} style={{ '--c': 'var(--rzp)' }}>
+                        <CellRange label={'RZP limit, ' + drmT(r.drm)} lo={v} hi={v} min={0} max={lim.max}
+                                   onChange={x => lim.set(r.drm, x)}/>
+                        <span className="sub-v">{lim.plus ? '+' + v : v}</span>
+                      </span></>; })()}
                 </div>
-                {lim && ok.length > 0 && (() => { const v = lim.get(r.drm);
-                  return (
-                  <div className="trg-lim" style={{ '--c': 'var(--rzp)' }}>
-                    <span className="tl-l">RZP</span>
-                    <CellRange label={'RZP limit, ' + drmT(r.drm)} lo={v} hi={v} min={0} max={lim.max} onChange={x => lim.set(r.drm, x)}/>
-                    <span className="sub-v">{lim.plus ? '+' + v : v}</span>
-                  </div>); })()}
                 {open[k] && (
                   <div className="trg trg-in">
                     {r.idx.map(i => (
@@ -69,13 +72,6 @@ export function GroupRows({ items, trg, set, dis, lim }){
               </div>); })}
         </div>))}
     </div>);
-}
-// the head of a trigger dialog: the RZP limit, the same for every class or one per DRM
-export function DrmHd({ ctl }){
-  return (
-    <div className="dsec-hd drm-hd"><span>RZP limit<Help k="rzpDrm" name="RZP limit"/></span>
-      <Seg small value={ctl.d.same ? 'same' : 'drm'} onChange={v => ctl.mode(v === 'same')}
-           options={[['same', 'Same as RZP'], ['drm', 'By DRM']]}/></div>);
 }
 // the DR trigger table (the engine's 181 triggers)
 export function TrgRows({ trg, set, dis, lim }){
@@ -351,12 +347,16 @@ export function fixTrg(a){
 }
 // RZP limits by DRM: "same" (the stage's limit for every class) or one limit per DRM
 // (XcYe), in the stage's own count (whole solution or per step)
+// m holds the DRMs with a limit of their own; every other DRM takes the stage's limit
+// (same: true when m is empty).  A save from the one-switch version with "same" on is m = {}.
 export const DRM_DEF = { same: true, m: {} };
-export const fixDrm = v => v && typeof v === 'object' && v.m && typeof v.m === 'object' ? { same: v.same !== false, m: { ...v.m } } : DRM_DEF;
-export const drmMap = d => !d || d.same ? null : d.m;
+export const fixDrm = v => v && typeof v === 'object' && v.m && typeof v.m === 'object' && v.same === false && Object.keys(v.m).length
+  ? { same: false, m: { ...v.m } } : DRM_DEF;
+export const drmMap = d => !d || !Object.keys(d.m || {}).length ? null : d.m;
+export const drmOwn = m => ({ same: !Object.keys(m).length, m });
 export const drmKeyOf = c => { const m = String(c == null ? '' : c).match(/\d+c\d+e/g); return m ? m[m.length - 1] : String(c); };
 // the deepest any class may go (a search bound), and the same map with each value changed
-export const drmTop = (d, base) => d && !d.same && Object.keys(d.m).length ? Math.max(...Object.values(d.m)) : base;
+export const drmTop = (d, base) => d && Object.keys(d.m || {}).length ? Math.max(base, ...Object.values(d.m)) : base;
 export const drmConv = (d, f) => ({ ...d, m: Object.fromEntries(Object.entries(d.m).map(([k, v]) => [k, f(v)])) });
 export function useRzp(d = RZP_DEF, trgDef = null){
   const [on, setOn] = useState(d.on), [step, setStep] = useState(d.step);
@@ -419,7 +419,7 @@ export function RzpStage({ r, eoTop, off, onTrg, onNiss, wMax = 7, sMax = 2 }){
     r.setDrm(o => drmConv(o, f));
     r.setStep(v);
   };
-  const byD = !r.drm.same;
+  const byD = false, nOwn = Object.keys(r.drm.m).length;
   return (
     <Stage k="rzp" name="RZP" off={off || !r.on} right={<Switch on={r.on} onChange={r.setOn} label="RZP"/>}>
       <div className={'stack' + (r.on ? '' : ' dis')}>
@@ -429,7 +429,7 @@ export function RzpStage({ r, eoTop, off, onTrg, onNiss, wMax = 7, sMax = 2 }){
           ? <Slider label="Moves in step" value={r.s} max={sMax} color="var(--rzp)" plus onChange={r.setS} show={byD ? () => 'by DRM' : undefined}/>
           : <Slider label="Max moves" value={r.max} max={wMax} color="var(--rzp)" onChange={r.setMax} show={byD ? () => 'by DRM' : undefined}/>}
         </div>
-        {onTrg && r.trgE && <Opener label="Triggers" count={<>{r.trgE.filter(Boolean).length + '/' + r.trgE.length}{byD && <span className="cnt-s"> · limit by DRM</span>}</>} onClick={onTrg}/>}
+        {onTrg && r.trgE && <Opener label="Triggers" count={<>{r.trgE.filter(Boolean).length + '/' + r.trgE.length}{nOwn > 0 && <span className="cnt-s"> · {nOwn} by DRM</span>}</>} onClick={onTrg}/>}
         {onNiss && <Opener label="NISS" count={nissSum(r.before, r.by, r.byLen, r.byN, r.niss)} onClick={onNiss}/>}
       </div>
     </Stage>

@@ -4927,7 +4927,10 @@ function route(nm, im, drAxis, lim, X0){
                                C.applySeq(X0, v.nm.slice(0, mp[0])));
           const sw = drSide ? S.invert(sN) : sN;
           if(L.armMode === 'custom' && !L.__armSet) L.__armSet = new Set(L.armSet || []);
-          if(!armSwitchOK(c2.cls, armPairs(sw, drAxis, x), L.armMode || 'sub7', L.armPct != null ? L.armPct : 30, L.__armSet)) continue;
+          // a class set to always / never switch, whatever its ARM and pairs (L.armForce)
+          const fc = L.armForce && L.armForce[drmKey(c2.cls)];
+          if(fc === 'never') continue;
+          if(fc !== 'always' && !armSwitchOK(c2.cls, armPairs(sw, drAxis, x), L.armMode || 'sub7', L.armPct != null ? L.armPct : 30, L.__armSet)) continue;
         }
       }
       const better = !best || e2 < best.eo || (e2 === best.eo && (mt < best.mid
