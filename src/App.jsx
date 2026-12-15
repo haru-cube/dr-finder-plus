@@ -196,7 +196,7 @@ export default function DRFinderPlus(){
   const [zcOpenE,setZcOpenE]=useState(true), [zcOpenS,setZcOpenS]=useState(true);
   // the DR step after a DR-0cXe: at most n moves, or the shortest + n
   const [zcDrMode,setZcDrMode]=useState('plus'), [zcDrLen,setZcDrLen]=useState(6);
-  const [zcDrPlus,setZcDrPlus]=useState(2), [zcDrSep,setZcDrSep]=useState(true);
+  const [zcDrPlus,setZcDrPlus]=useState(1), [zcDrSep,setZcDrSep]=useState(true);
   const [zcDrTrig,setZcDrTrig]=useState(true);     // prefer DR steps that end in a DR-0cXe trigger
   const zcFx = { mode: zcDrMode, len: zcDrLen, plus: zcDrPlus, sep: zcDrSep, trig: zcDrTrig };
   const [openPs,setOpenPs]=useState(true);
@@ -212,7 +212,7 @@ export default function DRFinderPlus(){
   // how far the slice fix may go: 'len' (at most n moves) or 'plus' (the shortest + n,
   // each side its own shortest when xsFixSep)
   const [xsFixMode,setXsFixMode]=useState('plus'), [xsFixLen,setXsFixLen]=useState(7);
-  const [xsFixPlus,setXsFixPlus]=useState(2), [xsFixSep,setXsFixSep]=useState(true);
+  const [xsFixPlus,setXsFixPlus]=useState(1), [xsFixSep,setXsFixSep]=useState(true);
   const xsFx = { mode: xsFixMode, len: xsFixLen, plus: xsFixPlus, sep: xsFixSep };
   const [xsSeo,setXsSeo]=useState(1), [xsRzpStep,setXsRzpStep]=useState(true);
   // the RZP-Xs and wrong-axis RZP stages can be switched off (Slice EO -> DR-Xs,
@@ -282,7 +282,7 @@ export default function DRFinderPlus(){
   const [openA,setOpenA]=useState(true), [openB,setOpenB]=useState(false);
   const [openEO,setOpenEO]=useState(false);   // false, or whose EO details: 'dr', 'ps', 'zc'
   // pseudo DR's and DR-0cXe's normal EO have their own settings (EDH's are the DR tab's)
-  const [pairEO,setPairEO]=useState(true), [pairEOMax,setPairEOMax]=useState(5);
+  const [pairEO,setPairEO]=useState(true), [pairEOMax,setPairEOMax]=useState(4);
   // the EO (max moves, NISS EO, FB-type EO) is one setting for every DR family: pseudo DR and
   // DR-0cXe use the DR tab's, and changing it on any tab changes it on all of them
   const eoS = { max: eoMax, setMax: v => setEO(v), niss: nissEO, setNiss: setNissEO,
@@ -290,7 +290,7 @@ export default function DRFinderPlus(){
   // pseudo DR and DR-0cXe use the DR tab's EO ("Same as DR", the default) or their own
   const useOwnEo = () => {
     const [same, setSameRaw] = useState(true);
-    const [o, setO] = useState({ max: 4, niss: true, pair: true, pairMax: 5 });
+    const [o, setO] = useState({ max: 4, niss: true, pair: true, pairMax: 4 });
     return { same, o, setO, setSame: v => { if(!v) setO({ max: eoMax, niss: nissEO, pair: pairEO, pairMax: pairEOMax }); setSameRaw(v); } };
   };
   const psEoX = useOwnEo(), zcEoX = useOwnEo(), arEoX = useOwnEo();     // (AR: "Same as EDH")
@@ -348,7 +348,7 @@ export default function DRFinderPlus(){
     setBrkOn(false); setBrkT(BRK_DEF); setSpanOn(false); setSpan(1); setFspan(FSPAN_DEF);
     setXsSeoNiss(true); setXsRzpNiss(false); setXsRzpOn(true); setWaRzpOn(true); setXsDrStep(false); setXsDrS({ fe1s:6, fe2s:3, fe3s:3 });
     setXsOnR(true); setXsSeo(1); setXsRzpStep(true); setXsRzp(2); setXsRzpS(1); setXsTrg(null); setXsFeTrg(null);
-    setXsFixMode('plus'); setXsFixLen(7); setXsFixPlus(2); setXsFixSep(true);
+    setXsFixMode('plus'); setXsFixLen(7); setXsFixPlus(1); setXsFixSep(true);
     setSubOn(true); if(A) setSubLim({...A.SUB_DEF}); setQtSubF(QT_ALL_DEF());
     setEoMax(4); setRzpMax(5); setDrMax(11); setWaEo(1); setWaRzp(3);
     setStepR(true); setStepD(false); setRzpS(1); setDrS(6); setWaRzpS(1); setEfRzpS(1);
@@ -357,11 +357,11 @@ export default function DRFinderPlus(){
     setPsEo0(1); setPsNiss0(false); setPsK(4); setPsAfter(7);
     setZcOnR(true); setZcEoOn(true); setZcShOn(true); setZcSh(1); setZcShNiss(false);
     zcRE.reset(); zcRS.reset(); setZcOpenE(true); setZcOpenS(true);
-    setZcDrMode('plus'); setZcDrLen(6); setZcDrPlus(2); setZcDrSep(true);
+    setZcDrMode('plus'); setZcDrLen(6); setZcDrPlus(1); setZcDrSep(true);
     psRN.reset(); psRZ.reset(); setPsLaneN(true); setPsLaneZ(true); setPsOpenN(true); setPsOpenZ(true);
     psEoX.setSame(true); zcEoX.setSame(true); arEoX.setSame(true);
     setNissEO(true); setRzpBefore(true); setRzpDuring(false); setRzpBy('all'); setRzpByLen(3); setRzpByN(50);
-    setPairEO(true); setPairEOMax(5); setTrg(TRG_DEF()); setUseRZP(true); setEoFree(true); setEdh(true); setWrongAxis(true); setEfEomRaw(1); setEfRzpRaw(2); setEfTrg(EF_DEF());
+    setPairEO(true); setPairEOMax(4); setTrg(TRG_DEF()); setUseRZP(true); setEoFree(true); setEdh(true); setWrongAxis(true); setEfEomRaw(1); setEfRzpRaw(2); setEfTrg(EF_DEF());
     setOn({fe1s:true, fe2s:true, fe3s:false, pseudo:true,
            '0c2e':true, '0c4e':true, '0c8e':false});
     setLim({fe1s:8, fe2s:6, fe3s:5, pseudo:10, '0c2e':6, '0c4e':6, '0c8e':5});
@@ -417,20 +417,20 @@ export default function DRFinderPlus(){
     subOn: true, brkOn: false, brkT: BRK_DEF, spanOn: false, span: 1, fspan: FSPAN_DEF, qtSubF: QT_ALL_DEF(),
     qtModeF: { xs: 'after', ps: 'after', zc: 'after' }, useRZP: true, stepR: true,
     psEo0: 1, psNiss0: false, psK: 4, psAfter: 7, zcOnR: true, zcEoOn: true, zcShOn: true, zcSh: 1, zcShNiss: false, zcDrMode: 'plus',
-    zcDrLen: 6, zcDrPlus: 2, zcDrSep: true, zcDrTrig: true, psLaneN: true, psLaneZ: true, xsOnR: true, xsCoOn: true,
-    xsCoMax: 4, xsCoNiss: true, xsFixMode: 'plus', xsFixLen: 7, xsFixPlus: 2, xsFixSep: true, xsSeo: 1,
+    zcDrLen: 6, zcDrPlus: 1, zcDrSep: true, zcDrTrig: true, psLaneN: true, psLaneZ: true, xsOnR: true, xsCoOn: true,
+    xsCoMax: 4, xsCoNiss: true, xsFixMode: 'plus', xsFixLen: 7, xsFixPlus: 1, xsFixSep: true, xsSeo: 1,
     xsRzpStep: true, xsRzp: 2, xsRzpS: 1, xsTrg: null, xsFeTrg: null, xsSeoNiss: true, xsRzpNiss: false,
     xsSnOn: false, xsSn: 1, xsSmOn: false, xsSm: 1, xsRzpOn: true, waRzpOn: true,
     rzpDrm: DRM_DEF, waRzpDrm: DRM_DEF, efRzpDrm: DRM_DEF, xsRzpDrm: DRM_DEF,
     xsDrStep: false, xsDrS: { fe1s: 6, fe2s: 3, fe3s: 3 }, rzpS: 1, waRzpS: 1, efRzpS: 1, stepW: true, stepF: true,
     waTrg: [true, true, true], eoFree: true, edh: true, arOn: true, arStep: true, arS: 1, arMax: 6,
     arBefore: true, arDuring: false, wrongAxis: true, subLim: A ? { ...A.SUB_DEF } : subLim,
-    efEom: 1, efRzp: 2, efTrg: EF_DEF(), pairEO: true, pairEOMax: 5,
+    efEom: 1, efRzp: 2, efTrg: EF_DEF(), pairEO: true, pairEOMax: 4,
     on: { fe1s: true, fe2s: true, fe3s: false, pseudo: true, '0c2e': true, '0c4e': true, '0c8e': false },
     lim: { fe1s: 8, fe2s: 6, fe3s: 5, pseudo: 10, '0c2e': 6, '0c4e': 6, '0c8e': 5 },
-    psEoSame: true, psEoOwn: { max: 4, niss: true, pair: true, pairMax: 5 },
-    zcEoSame: true, zcEoOwn: { max: 4, niss: true, pair: true, pairMax: 5 },
-    arEoSame: true, arEoOwn: { max: 4, niss: true, pair: true, pairMax: 5 },
+    psEoSame: true, psEoOwn: { max: 4, niss: true, pair: true, pairMax: 4 },
+    zcEoSame: true, zcEoOwn: { max: 4, niss: true, pair: true, pairMax: 4 },
+    arEoSame: true, arEoOwn: { max: 4, niss: true, pair: true, pairMax: 4 },
     h_zcRE: RZP_SNAP(), h_zcRS: RZP_SNAP(4), h_psRN: RZP_SNAP(), h_psRZ: RZP_SNAP(4) });   // (EO-0s8d, Shiftable EO: whole RZP up to 4)
   const qtAllOf = v => Object.fromEntries(QT_FAMS.map(f => [f, Object.fromEntries(QT_SUBS.map(n => [n, v]))]));
   const BUILTIN = [
@@ -465,6 +465,21 @@ export default function DRFinderPlus(){
       if(v && v.subLim && v.subLim['4a1,4e'] === 12 && !localStorage.getItem('drfp-sub411'))
         v = { ...v, subLim: { ...v.subLim, '4a1,4e': 11 } };
       localStorage.setItem('drfp-sub411', '1');
+      // the defaults changed (2026-12-16): a saved value equal to the old default becomes the new
+      // one, once (FB-type EO 5 -> 4, slice fix and DR-0cXe's DR shortest +2 -> +1, the triggers)
+      const D = typeof window !== 'undefined' && window.__DRCORE;
+      if(v && !localStorage.getItem('drfp-def1216') && D && D.trgDefaultOld){
+        const oldT = JSON.stringify(D.trgDefaultOld()), isOld = t => Array.isArray(t) && JSON.stringify(t) === oldT;
+        v = { ...v };
+        if(v.pairEOMax === 5) v.pairEOMax = 4;
+        if(v.xsFixPlus === 2) v.xsFixPlus = 1;
+        if(v.zcDrPlus === 2) v.zcDrPlus = 1;
+        for(const k of ['psEoOwn', 'zcEoOwn', 'arEoOwn']) if(v[k] && v[k].pairMax === 5) v[k] = { ...v[k], pairMax: 4 };
+        if(isOld(v.trg)) v.trg = D.trgDefault();
+        if(isOld(v.xsTrg)) v.xsTrg = null;
+        for(const k of ['h_zcRE', 'h_zcRS', 'h_psRN', 'h_psRZ']) if(v[k] && isOld(v[k].trg)) v[k] = { ...v[k], trg: null };
+        localStorage.setItem('drfp-def1216', '1');
+      }
       loadSnap(v); }catch(e){}
     loadedRef.current = true; }, []);
   useEffect(() => { if(!loadedRef.current) return;

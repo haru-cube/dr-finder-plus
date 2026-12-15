@@ -4072,9 +4072,11 @@ function triggerSet(enabled){
   return set;
 }
 const TRIGGER_SET = triggerSet(null);
-// the default: every row (length + DRM) that holds one of these (the user's table of
-// triggers seen in practice, S to C)
-const DEF_TRIGGERS = ['R', 'R U2 R', 'R U2 L', 'R U R', 'R U L', 'R U2 D L', 'R U2 F2 R', 'R L',
+// the default (2026-12-16): these triggers, and every trigger of DRM 0c4e or 0c2e
+const DEF_TRIGGERS = ['R', 'R L', 'R U R', 'R U2 R', 'R U2 L', 'R U L', 'R U2 F2 R'];
+const DEF_TRG_DRM = ['0c4e', '0c2e'];
+// the default before (2026-12-13 to 12-15): every row (length + DRM) holding one of these
+const OLD_DEF_TRIGGERS = ['R', 'R U2 R', 'R U2 L', 'R U R', 'R U L', 'R U2 D L', 'R U2 F2 R', 'R L',
   'R L U R L', "R U F2 D' L", "R U L' U' R", "R U R' U' R", 'R U2 F2 U2 R', "R F2 U' R", 'R U2 D2 L', "F D B2 D' F"];
 // every trigger of at most maxN moves, and the ones named (any spelling of them)
 function trgPick(maxN, extra){
@@ -4083,8 +4085,13 @@ function trgPick(maxN, extra){
   return TRIGGERS.map((_, i) => TRIGGER_N[i] <= maxN || x.has(i));
 }
 function trgDefault(){
+  const map = triggerGroups(null), on = new Set();
+  for(const t of DEF_TRIGGERS) for(const i of (map.get(t) || [])) on.add(i);
+  return TRIGGERS.map((_, i) => on.has(i) || DEF_TRG_DRM.includes(TRIGGER_DRM[i]));
+}
+function trgDefaultOld(){
   const map = triggerGroups(null), rows = new Set();
-  for(const t of DEF_TRIGGERS) for(const i of (map.get(t) || [])) rows.add(TRIGGER_N[i] + ':' + TRIGGER_DRM[i]);
+  for(const t of OLD_DEF_TRIGGERS) for(const i of (map.get(t) || [])) rows.add(TRIGGER_N[i] + ':' + TRIGGER_DRM[i]);
   return TRIGGERS.map((_, i) => rows.has(TRIGGER_N[i] + ':' + TRIGGER_DRM[i]));
 }
 // an on/off list saved for the old 16-group table: each old group switches the trigger
@@ -7964,7 +7971,7 @@ function run(scramble, opts){
 
 
   const G = typeof self!=='undefined' ? self : (typeof window!=='undefined' ? window : null);
-  if(G) G.__DRCORE={eoCount:(scr,o)=>eoCount(C.applySeq(C.initState(),C.parseScramble(scr)),o),facelets:t=>C.faceletsOf(C.parseScramble(t)),frOf,FRS,randomScramble,randomState,armPairs,armSwitchOK,sub7Of,SUB7,ARM_RULES,run,fmt,AX,GOALS,WA_GROUPS,verbalise,feFinish,xsRead,XS_FE_TRIGGERS,XS_FE_CLASS,XS_DEF,LIMITS,TRIGGER_LABEL,TRIGGER_DRM,TRIGGER_N,TRIGGER_ROWS,OLD_TRIGGERS,migrateTrg,trgDefault,trgPick,EOFREE,eofreeTail,eomLabel,
+  if(G) G.__DRCORE={eoCount:(scr,o)=>eoCount(C.applySeq(C.initState(),C.parseScramble(scr)),o),facelets:t=>C.faceletsOf(C.parseScramble(t)),frOf,FRS,randomScramble,randomState,armPairs,armSwitchOK,sub7Of,SUB7,ARM_RULES,run,fmt,AX,GOALS,WA_GROUPS,verbalise,feFinish,xsRead,XS_FE_TRIGGERS,XS_FE_CLASS,XS_DEF,LIMITS,TRIGGER_LABEL,TRIGGER_DRM,TRIGGER_N,TRIGGER_ROWS,OLD_TRIGGERS,migrateTrg,trgDefault,trgDefaultOld,trgPick,EOFREE,eofreeTail,eomLabel,
     SUBSETS,SUB_EDGES,SUB_DEF,SUB_MAX,subLimit,subCeil,pseudoRoute,zcRead,drKinds,psKinds,prefixKey,spanKeep,fePool,feStill,FX_DEF,buildCDist,zcPool,zcFinish,ZX_DEF,rowFinish,BRK_SL,
     // the finish tables the page itself reads the DR rows with (about a second to build)
     warmFinish:()=>{ try{ S.htrFinish(S.toDomino(C.initState(), 0)); }catch(e){} },
