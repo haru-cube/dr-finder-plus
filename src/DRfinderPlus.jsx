@@ -4077,6 +4077,12 @@ const TRIGGER_SET = triggerSet(null);
 // triggers seen in practice, S to C)
 const DEF_TRIGGERS = ['R', 'R U2 R', 'R U2 L', 'R U R', 'R U L', 'R U2 D L', 'R U2 F2 R', 'R L',
   'R L U R L', "R U F2 D' L", "R U L' U' R", "R U R' U' R", 'R U2 F2 U2 R', "R F2 U' R", 'R U2 D2 L', "F D B2 D' F"];
+// every trigger of at most maxN moves, and the ones named (any spelling of them)
+function trgPick(maxN, extra){
+  const map = triggerGroups(null), x = new Set();
+  for(const t of extra || []) for(const i of (map.get(t) || [])) x.add(i);
+  return TRIGGERS.map((_, i) => TRIGGER_N[i] <= maxN || x.has(i));
+}
 function trgDefault(){
   const map = triggerGroups(null), rows = new Set();
   for(const t of DEF_TRIGGERS) for(const i of (map.get(t) || [])) rows.add(TRIGGER_N[i] + ':' + TRIGGER_DRM[i]);
@@ -7873,7 +7879,7 @@ function run(scramble, opts){
 
 
   const G = typeof self!=='undefined' ? self : (typeof window!=='undefined' ? window : null);
-  if(G) G.__DRCORE={eoCount:(scr,o)=>eoCount(C.applySeq(C.initState(),C.parseScramble(scr)),o),facelets:t=>C.faceletsOf(C.parseScramble(t)),frOf,FRS,randomScramble,randomState,armPairs,armSwitchOK,sub7Of,SUB7,ARM_RULES,run,fmt,AX,GOALS,WA_GROUPS,verbalise,feFinish,xsRead,XS_FE_TRIGGERS,XS_FE_CLASS,XS_DEF,LIMITS,TRIGGER_LABEL,TRIGGER_DRM,TRIGGER_N,TRIGGER_ROWS,OLD_TRIGGERS,migrateTrg,trgDefault,EOFREE,eofreeTail,eomLabel,
+  if(G) G.__DRCORE={eoCount:(scr,o)=>eoCount(C.applySeq(C.initState(),C.parseScramble(scr)),o),facelets:t=>C.faceletsOf(C.parseScramble(t)),frOf,FRS,randomScramble,randomState,armPairs,armSwitchOK,sub7Of,SUB7,ARM_RULES,run,fmt,AX,GOALS,WA_GROUPS,verbalise,feFinish,xsRead,XS_FE_TRIGGERS,XS_FE_CLASS,XS_DEF,LIMITS,TRIGGER_LABEL,TRIGGER_DRM,TRIGGER_N,TRIGGER_ROWS,OLD_TRIGGERS,migrateTrg,trgDefault,trgPick,EOFREE,eofreeTail,eomLabel,
     SUBSETS,SUB_EDGES,SUB_DEF,SUB_MAX,subLimit,subCeil,pseudoRoute,zcRead,drKinds,psKinds,prefixKey,spanKeep,fePool,feStill,FX_DEF,buildCDist,zcPool,zcFinish,ZX_DEF,rowFinish,
     // the finish tables the page itself reads the DR rows with (about a second to build)
     warmFinish:()=>{ try{ S.htrFinish(S.toDomino(C.initState(), 0)); }catch(e){} },
@@ -8591,6 +8597,10 @@ const CSS = `
   .fmt:focus-visible{outline:2px solid var(--eo);outline-offset:1px}
   .pin.wide{width:12rem}
   .pre-bt{display:flex;gap:.4rem}
+  .pre-bi{align-items:flex-start}
+  .pre-nm{display:flex;flex-wrap:wrap;align-items:baseline;gap:.15rem .5rem;min-width:0;flex:1}
+  .pre-note{flex-basis:100%;font-size:.82em;color:var(--mut);line-height:1.4}
+  .pre-cur{font-size:.75em;color:var(--mut);border:1px solid var(--line);border-radius:999px;padding:0 .45rem}
   .det section{padding:.2rem 0 1rem}
   .det section + section{border-top:1px solid var(--line);padding-top:1rem}
   .det .dsec-hd{display:flex;align-items:center;justify-content:space-between;margin-bottom:.6rem}
@@ -9988,6 +9998,7 @@ export default function DRFinderPlus(){
     setOn({fe1s:true, fe2s:true, fe3s:false, pseudo:true,
            '0c2e':true, '0c4e':true, '0c8e':false});
     setLim({fe1s:8, fe2s:6, fe3s:5, pseudo:10, '0c2e':6, '0c4e':6, '0c8e':5});
+    loadSnap(defSnap());           // and every other saved setting: the Standard preset
   };
   // ---- the search settings (the left panel), kept in the browser and in named presets ----
   const SV = {
@@ -10028,6 +10039,54 @@ export default function DRFinderPlus(){
       else if(k === 'xsTrg') set(fixTrg(v[k]));
       else set(v[k]); }
     for(const [k, h] of Object.entries(SH)) if(v['h_' + k]) h.load(v['h_' + k]); };
+  // ---- built-in presets: the defaults (Standard), and two made from them ----
+  const RZP_SNAP = (max = RZP_DEF.max) => ({ on: RZP_DEF.on, step: RZP_DEF.step, max, s: RZP_DEF.s, niss: RZP_DEF.niss,
+                            before: true, by: 'all', byLen: 3, byN: 50, trg: null });
+  const defSnap = () => ({
+    eoMax: 4, rzpMax: 5, drMax: 11, waEo: 1, waRzp: 3, nissEO: true, rzpBefore: true, rzpDuring: false, trg: TRG_DEF(),
+    rzpBy: 'all', rzpByLen: 3, rzpByN: 50, armSw: false, armMode: 'sub7', armPct: 30, armThr: {},
+    subOn: true, brkOn: false, brkT: BRK_DEF, spanOn: false, span: 1, fspan: FSPAN_DEF, qtSubF: QT_ALL_DEF(),
+    qtModeF: { xs: 'after', ps: 'after', zc: 'after' }, useRZP: true, stepR: true,
+    psEo0: 1, psNiss0: false, zcOnR: true, zcEoOn: true, zcShOn: true, zcSh: 1, zcShNiss: false, zcDrMode: 'plus',
+    zcDrLen: 6, zcDrPlus: 2, zcDrSep: true, zcDrTrig: true, psLaneN: true, psLaneZ: true, xsOnR: true, xsCoOn: true,
+    xsCoMax: 4, xsCoNiss: true, xsFixMode: 'plus', xsFixLen: 7, xsFixPlus: 2, xsFixSep: true, xsSeo: 1,
+    xsRzpStep: true, xsRzp: 2, xsRzpS: 1, xsTrg: null, xsFeTrg: null, xsSeoNiss: true, xsRzpNiss: false,
+    xsSnOn: false, xsSn: 1, xsSmOn: false, xsSm: 1, xsRzpOn: true, waRzpOn: true,
+    xsDrStep: false, xsDrS: { fe1s: 6, fe2s: 3, fe3s: 3 }, rzpS: 1, waRzpS: 1, efRzpS: 1, stepW: true, stepF: true,
+    waTrg: [true, true, true], eoFree: true, edh: true, arOn: true, arStep: true, arS: 1, arMax: 6,
+    arBefore: true, arDuring: false, wrongAxis: true, subLim: A ? { ...A.SUB_DEF } : subLim,
+    efEom: 1, efRzp: 2, efTrg: EF_DEF(), pairEO: true, pairEOMax: 5,
+    on: { fe1s: true, fe2s: true, fe3s: false, pseudo: true, '0c2e': true, '0c4e': true, '0c8e': false },
+    lim: { fe1s: 8, fe2s: 6, fe3s: 5, pseudo: 10, '0c2e': 6, '0c4e': 6, '0c8e': 5 },
+    psEoSame: true, psEoOwn: { max: 4, niss: true, pair: true, pairMax: 5 },
+    zcEoSame: true, zcEoOwn: { max: 4, niss: true, pair: true, pairMax: 5 },
+    arEoSame: true, arEoOwn: { max: 4, niss: true, pair: true, pairMax: 5 },
+    h_zcRE: RZP_SNAP(), h_zcRS: RZP_SNAP(4), h_psRN: RZP_SNAP(), h_psRZ: RZP_SNAP(4) });   // (EO-0s8d, Shiftable EO: whole RZP up to 4)
+  const qtAllOf = v => Object.fromEntries(QT_FAMS.map(f => [f, Object.fromEntries(QT_SUBS.map(n => [n, v]))]));
+  const BUILTIN = [
+    ['Beginner', 'EDH only. EO 4 (no FB-type EO), RZP 5 moves (whole solution), triggers of up to 3 moves and R U2 F2 R, '
+       + 'NISS before step, switch by sub-7 rate 30%, DR 11, from one RZP +1, min qt.',
+     () => { const d = defSnap();
+       return { ...d, wrongAxis: false, eoFree: false, arOn: false, xsOnR: false, xsCoOn: false,
+                psLaneN: false, psLaneZ: false, zcEoOn: false, zcShOn: false,
+                on: { ...d.on, pseudo: false }, zcOnR: false,     // (these follow the ways in)
+                pairEO: false, stepR: false, rzpMax: 5,
+                trg: A && A.trgPick ? A.trgPick(3, ['R U2 F2 R']) : d.trg,
+                armSw: true, armMode: 'sub7', armPct: 30, spanOn: true, span: 1 }; }],
+    ['Standard', 'The defaults.', defSnap],
+    ['Advanced', 'The defaults with EO 5, every trigger, NISS during step, no HTR subset limits, '
+       + 'all DR-breaking finishes, no QT limits and CO 5.',
+     () => { const d = defSnap(), all = a => (a || []).map(() => true);
+       const r = { ...RZP_SNAP(), niss: true, trg: all(TRG) };
+       return { ...d, eoMax: 5, trg: all(TRG), xsTrg: all(TRG), xsFeTrg: A ? A.XS_FE_TRIGGERS.map(() => true) : null,
+                waTrg: [true, true, true], efTrg: all(EF),
+                rzpDuring: true, arDuring: true, xsRzpNiss: true, zcShNiss: true, psNiss0: true,
+                h_zcRE: r, h_zcRS: { ...r, max: 4 }, h_psRN: { ...r }, h_psRZ: { ...r, max: 4 },
+                subOn: false, brkOn: true, brkT: { h1: true, ax: true, h2: true }, qtSubF: qtAllOf('any'), xsCoMax: 5 }; }]];
+  // the same settings, whatever order the keys were saved in
+  const stabK = v => v && typeof v === 'object' ? Array.isArray(v) ? v.map(stabK)
+    : Object.fromEntries(Object.keys(v).sort().map(k => [k, stabK(v[k])])) : v;
+  const sameSnap = (a, b) => JSON.stringify(stabK(a)) === JSON.stringify(stabK(b));
   const snapJ = JSON.stringify(snapNow());
   const loadedRef = useRef(false);
   useEffect(() => {                                     // once: the settings of the last visit
@@ -11781,6 +11840,17 @@ export default function DRFinderPlus(){
             <button type="button" className="mclose" aria-label="Close" onClick={()=>setOpenPre(false)}>&times;</button>
           </div>
           <div className="modal-body pref">
+            <PSec title="Ready-made">
+            {BUILTIN.map(([n, note, mk]) => { const cur = openPre && sameSnap(snapNow(), mk());
+              return (
+              <div className="prow pre-bi" key={n}>
+                <span className="pre-nm">{n}{cur && <span className="pre-cur">in use</span>}
+                  <span className="pre-note">{note}</span></span>
+                <span className="pre-bt">
+                  <button type="button" className="ghost" onClick={()=>{ loadSnap(mk()); setOpenPre(false); }}>Load</button>
+                </span></div>); })}
+            </PSec>
+            <PSec title="Saved">
             <div className="prow"><input type="text" className="pin wide" value={preName} placeholder="name"
                      aria-label="Preset name" onChange={e=>setPreName(e.target.value)}/>
               <button type="button" className="ghost" disabled={!preName.trim()}
@@ -11794,6 +11864,7 @@ export default function DRFinderPlus(){
                   <button type="button" className="ghost" onClick={()=>{ savePresets({ ...presets, [n]: snapNow() }); }}>Overwrite</button>
                   <button type="button" className="ghost" onClick={()=>{ const p = { ...presets }; delete p[n]; savePresets(p); }}>Delete</button>
                 </span></div>))}
+            </PSec>
           </div>
         </div>
       </div>)}
