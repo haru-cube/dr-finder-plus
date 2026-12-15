@@ -5077,7 +5077,7 @@ const SUB_DEF = {
   '2c3':11, '2c4':10, '2c5':9,
   '4a1':11, '4a2':11, '4a3':11, '4a4':10,
   '4b2':11, '4b3':11, '4b4':10, '4b5':9,
-  '4a1,4e':12,
+  '4a1,4e':11,
 };
 const SUB_MAX = 13;                      // highest value the sliders offer
 // limit that applies to one result
@@ -10090,7 +10090,12 @@ export default function DRFinderPlus(){
   const snapJ = JSON.stringify(snapNow());
   const loadedRef = useRef(false);
   useEffect(() => {                                     // once: the settings of the last visit
-    try{ loadSnap(JSON.parse(localStorage.getItem('drfp-search') || 'null')); }catch(e){}
+    try{ let v = JSON.parse(localStorage.getItem('drfp-search') || 'null');
+      // 4a1,4e's default went from 12 to 11 (2026-12-15): a saved 12 is the old default
+      if(v && v.subLim && v.subLim['4a1,4e'] === 12 && !localStorage.getItem('drfp-sub411'))
+        v = { ...v, subLim: { ...v.subLim, '4a1,4e': 11 } };
+      localStorage.setItem('drfp-sub411', '1');
+      loadSnap(v); }catch(e){}
     loadedRef.current = true; }, []);
   useEffect(() => { if(!loadedRef.current) return;
     try{ localStorage.setItem('drfp-search', snapJ); }catch(e){} }, [snapJ]);
