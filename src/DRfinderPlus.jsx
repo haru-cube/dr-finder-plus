@@ -8697,6 +8697,15 @@ const CSS = `
   .lsub .lone{display:flex;align-items:center;gap:.6rem}
   .lsub .lone span{flex:1;font-family:var(--mono);font-size:.82rem}
   .lrows.dimmed{opacity:.4}
+  .subrow{display:grid;grid-template-columns:9.5rem 1fr 3.4rem;align-items:center;gap:.7rem;margin-top:.3rem}
+  .subrow.one{grid-template-columns:8.5rem 1fr 3.4rem;margin-top:0}
+  .subrow .opener{min-width:0}
+  .subrow .opener:disabled{cursor:default}
+  .sub-nm{font-family:var(--mono);font-size:.82rem}
+  .sub-v{font-family:var(--mono);font-weight:600;font-size:.88rem;color:var(--c);text-align:right;white-space:nowrap}
+  .mtr.crng{height:16px}
+  .mtr .c.h{background:var(--c);opacity:.4}
+  @media (max-width:520px){ .subrow{grid-template-columns:7.2rem 1fr 3rem;gap:.5rem} .subrow.one{grid-template-columns:6.2rem 1fr 3rem} }
 
   @media (max-width:1000px){
     .wrap:not(.side) .main{grid-template-columns:minmax(0,1fr)}
@@ -9203,6 +9212,32 @@ function Slider({ label, value, max: max0, onChange, color, plus, min = 0, show,
         {min === 0 && <span className={'z' + (value === 0 ? ' f' : '')}/>}{cells}
       </div>
     </div>
+  );
+}
+// A limit from min to max as a row of cells, one per move (HTR subset limits).  A row that
+// holds several values (lo < hi) fills up to lo and shades lo..hi; setting it sets them all.
+function CellRange({ label, lo, hi, min, max, onChange }){
+  const ref = useRef(null), drag = useRef(false);
+  const fin = v => Number.isFinite(v) ? Math.max(min, Math.min(max, v)) : max;
+  const a = fin(lo), b = fin(hi);
+  const at = e => { const r = ref.current.getBoundingClientRect(), n = max - min + 1;
+    return Math.max(min, Math.min(max, min - 1 + Math.ceil((e.clientX - r.left) / Math.max(1, r.width) * n))); };
+  const set = v => { if(!(v === a && v === b)) onChange(v); };
+  const cells = [];
+  for(let v = min; v <= max; v++)
+    cells.push(<span key={v} className={'c' + (v <= a ? ' f' : v <= b ? ' h' : '')}/>);
+  return (
+    <div ref={ref} className="mtr crng" role="slider" tabIndex={0} aria-label={label}
+         aria-valuemin={min} aria-valuemax={max} aria-valuenow={b} aria-valuetext={a === b ? String(b) : a + '\u2013' + b}
+         onPointerDown={e => { drag.current = true; try{ e.currentTarget.setPointerCapture(e.pointerId); }catch(_){} set(at(e)); }}
+         onPointerMove={e => { if(drag.current) set(at(e)); }}
+         onPointerUp={() => { drag.current = false; }} onPointerCancel={() => { drag.current = false; }}
+         onKeyDown={e => {
+           const d = { ArrowLeft:-1, ArrowDown:-1, ArrowRight:1, ArrowUp:1 }[e.key];
+           if(d){ e.preventDefault(); set(Math.max(min, Math.min(max, (d < 0 ? a : b) + d))); }
+           else if(e.key === 'Home'){ e.preventDefault(); set(min); }
+           else if(e.key === 'End'){ e.preventDefault(); set(max); }
+         }}>{cells}</div>
   );
 }
 function Stage({ k, name, right, off, children, help }){
@@ -9903,6 +9938,7 @@ export default function DRFinderPlus(){
             ...[['4a2'],['4b2'],['0c3'],['4a3','4b3'],['2c3'],['0c4'],['4a4','4b4'],['2c4'],['4b5'],['2c5']].map(one)]
       .filter(x => x.subs.every(n => SUBS.includes(n))); })();
   const [openSubG,setOpenSubG]=useState({});
+  const SUB_MIN = 4;                                  // the sliders run 4..13 moves (as the inputs did)
   const [dview,setDview]=useState(null);             // DR details: null, 'sub' or 'qt'
   const subCount = !subOn ? 'off' : SUBS.length ? (() => { const vs = SUBS.map(n=>A.subCeil(subLim,n));
                                                   return Math.min(...vs)+'–'+Math.max(...vs); })() : '—';
@@ -11760,25 +11796,23 @@ export default function DRFinderPlus(){
                 const multi = gr.e.length > 1, open = !!openSubG[gr.k];
                 return (
                 <div key={gr.k}>
-                  <div className="opener-sw">
+                  <div className="subrow" style={{ '--c': STAGE_C.dr }}>
                     <button type="button" className="opener" aria-expanded={multi ? open : undefined} disabled={!multi}
                             onClick={()=>setOpenSubG(o=>({ ...o, [gr.k]: !o[gr.k] }))}>
                       <span className="mv">{gr.label}</span>
-                      {lo !== hi && <span className="cnt">{lo}–{hi}</span>}
                       {multi && <span className={'chev' + (open ? ' dn' : '')}>{'\u203a'}</span>}
                     </button>
-                    <NumIn min={4} max={A.SUB_MAX} label={gr.label}
-                           value={lo === hi && Number.isFinite(lo) ? lo : null} placeholder={lo === hi ? '' : lo + '–' + hi}
-                           onCommit={v=>put(gr.e, v)}/>
+                    <CellRange label={gr.label} lo={lo} hi={hi} min={SUB_MIN} max={A.SUB_MAX} onChange={v=>put(gr.e, v)}/>
+                    <span className="sub-v">{lo === hi ? lo : lo + '\u2013' + hi}</span>
                   </div>
                   {multi && open && (
                     <div className="lsub">
-                      {gr.e.map(e=>{ const v = A.subLimit(subLim, gr.subs[0], e);
+                      {gr.e.map(e=>{ const v = A.subLimit(subLim, gr.subs[0], e), nm = gr.subs.map(n => n + ',' + e + 'e').join('/');
                         return (
-                        <div className="lone" key={e}>
-                          <span>{gr.subs.map(n => n + ',' + e + 'e').join('/')}</span>
-                          <NumIn min={4} max={A.SUB_MAX} label={gr.subs[0] + ',' + e + 'e'}
-                                 value={Number.isFinite(v) ? v : null} onCommit={v=>put([e], v)}/>
+                        <div className="subrow one" key={e} style={{ '--c': STAGE_C.dr }}>
+                          <span className="sub-nm">{nm}</span>
+                          <CellRange label={nm} lo={v} hi={v} min={SUB_MIN} max={A.SUB_MAX} onChange={v=>put([e], v)}/>
+                          <span className="sub-v">{v}</span>
                         </div>); })}
                     </div>)}
                 </div>); })}
