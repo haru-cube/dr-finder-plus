@@ -4663,11 +4663,17 @@ const LIMITS = { eo:4, rzp:5, dr:11, waEo:2, waRzp:3,
 // RZP limits by DRM: the RZP's class ("DR-4c4e", "3c2e 1fs", "(DR-0c4e)-4c4e" -> its
 // trigger's XcYe) picks its own limit from map, else the stage's limit (base)
 // NISS EO whose inverse part flips 6 or 8 edges (the normal part leaves 6 or 8 bad edges on
-// the EO axis), e.g. F (F R2 B), U F (F U B): kept unless the setting (n68 === false) is off
+// the EO axis), e.g. F (F R2 B) (6), U F (F U B) (8).  n68: { 6: on, 8: on } (false: both
+// off, anything else: both on); blk68 gives the edge counts left out
+function blk68(n68){
+  if(n68 === false) return [6, 8];
+  if(!n68 || typeof n68 !== 'object') return [];
+  return [6, 8].filter(k => n68[k] === false);
+}
 function eoN68OK(X0, nm, ep, x, n68){
-  if(n68 !== false || !X0 || !ep[0] || !ep[1]) return true;
-  const b = C.badEdges(C.applySeq(X0, nm.slice(0, ep[0])), x);
-  return b !== 6 && b !== 8;
+  const bl = blk68(n68);
+  if(!bl.length || !X0 || !ep[0] || !ep[1]) return true;
+  return !bl.includes(C.badEdges(C.applySeq(X0, nm.slice(0, ep[0])), x));
 }
 function drmKey(cls){ const m = String(cls == null ? '' : cls).match(/\d+c\d+e/g); return m ? m[m.length - 1] : null; }
 function rzL(map, cls, base){ if(!map) return base; const k = drmKey(cls); return k && map[k] != null ? map[k] : base; }
@@ -5301,9 +5307,9 @@ function psFinish(node, a, Labs, K, capF, qt){
 const EOC = new Map();
 function eoCount(X0, o){
   const kind = o.kind || 'eo', E = Math.max(0, o.max | 0), niss = !!o.niss;
-  const no68 = kind === 'eo' && o.n68 === false;     // NISS EOs leaving 6 or 8 bad edges on the normal side are left out
+  const bl68 = kind === 'eo' ? blk68(o.n68) : [], no68 = bl68.length > 0;   // NISS EOs leaving these bad-edge counts on the normal side are left out
   const P = kind === 'eo' && o.pair ? Math.max(E, o.pair | 0) : E;
-  let key = kind + '|' + E + '|' + P + '|' + niss + '|' + no68 + '|';
+  let key = kind + '|' + E + '|' + P + '|' + niss + '|' + bl68.join(',') + '|';
   for(let p = 0; p < 12; p++) key += X0.ep[p] + ',' + X0.eo[0][p] + X0.eo[1][p] + X0.eo[2][p] + ';';
   if(EOC.has(key)) return EOC.get(key);
   const MV = C.MOVES, NMV = MV.length;
@@ -5370,7 +5376,7 @@ function eoCount(X0, o){
       let pc = 0; if(no68 && d){ for(let t = u; t; t &= t - 1) pc++; }
       for(let lb = 0; lb + d <= P; lb++){
         if(!niss && lb && d) break;
-        if(no68 && lb && d && (pc === 6 || pc === 8)) break;
+        if(no68 && lb && d && bl68.includes(pc)) break;
         const tot = lb + d, tb = cnt[c][lb];
         if(kind === 'eo'){
           if(tot <= E) total += tb[0][u] + tb[1][u];
@@ -6066,7 +6072,7 @@ function pseudoStaged(X0, lim, stageMax, totMax){
         const kinds = [];
         for(let e = 0; e < 3; e++){
           if((qn !== null && qn !== e) || (qi !== null && qi !== e)) continue;
-          if(okN && C.eoSolved(root, e) && (LN.n68N || !both || ![6, 8].includes(C.badEdges(Fnu, e)))) kinds.push({ e, k: -1 });
+          if(okN && C.eoSolved(root, e) && (!both || !blk68(LN.n68N).includes(C.badEdges(Fnu, e)))) kinds.push({ e, k: -1 });
           if(ok0) for(let k = 0; k < 3; k++) if(k !== e && eo0s8d(root, e, k)) kinds.push({ e, k });
         }
         if(!kinds.length) continue;
@@ -6117,7 +6123,7 @@ function eo0s8d(st, e, k){
 // the pseudo route's EO limits; the old { eo, nissEO } form still works for both kinds
 function psLim(lim){
   return { eoN: lim.eoN != null ? lim.eoN : lim.eo, eo0: lim.eo0 != null ? lim.eo0 : lim.eo,
-           nissN: lim.nissN != null ? lim.nissN : !!lim.nissEO, n68N: lim.n68N !== false,
+           nissN: lim.nissN != null ? lim.nissN : !!lim.nissEO, n68N: lim.n68N,
            niss0: lim.niss0 != null ? lim.niss0 : !!lim.nissEO,
            rzpOn: !!lim.rzpOn, rzp: lim.rzp != null ? lim.rzp : 5, rzpStep: !!lim.rzpStep,
            rzpS: lim.rzpS != null ? lim.rzpS : 1, rzpNiss: lim.rzpNiss !== false, rzpDrm: lim.rzpDrm || null,

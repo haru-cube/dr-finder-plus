@@ -292,7 +292,10 @@ export default function DRFinderPlus(){
   // pseudo DR's and DR-0cXe's normal EO have their own settings (EDH's are the DR tab's)
   const [pairEO,setPairEO]=useState(true), [pairEOMax,setPairEOMax]=useState(4);
   // NISS EO whose inverse part flips 6 or 8 edges (F (F R2 B), U F (F U B)): on by default
-  const [niss68,setNiss68]=useState(true);
+  // { 6: on, 8: on }, one switch each (a saved true / false: both)
+  const N68 = v => v === false ? { 6: false, 8: false } : v && typeof v === 'object' ? { 6: v[6] !== false, 8: v[8] !== false } : { 6: true, 8: true };
+  const [niss68,setNiss68R]=useState(N68);
+  const setNiss68 = v => setNiss68R(o => N68(typeof v === 'function' ? v(o) : v));
   // the EO (max moves, NISS EO, FB-type EO) is one setting for every DR family: pseudo DR and
   // DR-0cXe use the DR tab's, and changing it on any tab changes it on all of them
   const eoS = { max: eoMax, setMax: v => setEO(v), niss: nissEO, setNiss: setNissEO,
@@ -300,14 +303,14 @@ export default function DRFinderPlus(){
   // pseudo DR and DR-0cXe use the DR tab's EO ("Same as DR", the default) or their own
   const useOwnEo = () => {
     const [same, setSameRaw] = useState(true);
-    const [o, setO] = useState({ max: 4, niss: true, pair: true, pairMax: 4, n68: true });
+    const [o, setO] = useState({ max: 4, niss: true, pair: true, pairMax: 4, n68: N68() });
     return { same, o, setO, setSame: v => { if(!v) setO({ max: eoMax, niss: nissEO, pair: pairEO, pairMax: pairEOMax, n68: niss68 }); setSameRaw(v); } };
   };
   const psEoX = useOwnEo(), zcEoX = useOwnEo(), arEoX = useOwnEo();     // (AR: "Same as EDH")
   const eoOf = X => X.same ? eoS : { max: X.o.max, setMax: v => X.setO(o => ({ ...o, max: v })),
     niss: X.o.niss, setNiss: v => X.setO(o => ({ ...o, niss: v })), pair: X.o.pair, setPair: v => X.setO(o => ({ ...o, pair: v })),
     pairMax: X.o.pairMax, setPairMax: v => X.setO(o => ({ ...o, pairMax: v })),
-    n68: X.o.n68 !== false, setN68: v => X.setO(o => ({ ...o, n68: v })) };
+    n68: N68(X.o.n68), setN68: v => X.setO(o => ({ ...o, n68: N68(v) })) };
   const psE = eoOf(psEoX), zcE = eoOf(zcEoX), arE = eoOf(arEoX);
 
   // the other families
@@ -423,7 +426,7 @@ export default function DRFinderPlus(){
   const RZP_SNAP = (max = RZP_DEF.max) => ({ on: RZP_DEF.on, step: RZP_DEF.step, max, s: RZP_DEF.s, niss: RZP_DEF.niss,
                             before: true, by: 'all', byLen: 3, byN: 50, trg: null, drm: DRM_DEF });
   const defSnap = () => ({
-    eoMax: 4, rzpMax: 5, drMax: 11, waEo: 1, waRzp: 3, nissEO: true, niss68: true, rzpBefore: true, rzpDuring: false, trg: TRG_DEF(),
+    eoMax: 4, rzpMax: 5, drMax: 11, waEo: 1, waRzp: 3, nissEO: true, niss68: N68(), rzpBefore: true, rzpDuring: false, trg: TRG_DEF(),
     rzpBy: 'all', rzpByLen: 3, rzpByN: 50, armSw: false, armMode: 'sub7', armPct: 30, armThr: {}, armForce: {},
     subOn: true, brkOn: false, brkT: BRK_DEF, spanOn: false, span: 1, fspan: FSPAN_DEF, qtSubF: QT_ALL_DEF(),
     qtModeF: { xs: 'after', ps: 'after', zc: 'after' }, useRZP: true, stepR: true,
@@ -439,9 +442,9 @@ export default function DRFinderPlus(){
     efEom: 1, efRzp: 2, efTrg: EF_DEF(), pairEO: true, pairEOMax: 4,
     on: { fe1s: true, fe2s: true, fe3s: false, pseudo: true, '0c2e': true, '0c4e': true, '0c8e': false },
     lim: { fe1s: 8, fe2s: 6, fe3s: 5, pseudo: 10, '0c2e': 6, '0c4e': 6, '0c8e': 5 },
-    psEoSame: true, psEoOwn: { max: 4, niss: true, pair: true, pairMax: 4, n68: true },
-    zcEoSame: true, zcEoOwn: { max: 4, niss: true, pair: true, pairMax: 4, n68: true },
-    arEoSame: true, arEoOwn: { max: 4, niss: true, pair: true, pairMax: 4, n68: true },
+    psEoSame: true, psEoOwn: { max: 4, niss: true, pair: true, pairMax: 4, n68: N68() },
+    zcEoSame: true, zcEoOwn: { max: 4, niss: true, pair: true, pairMax: 4, n68: N68() },
+    arEoSame: true, arEoOwn: { max: 4, niss: true, pair: true, pairMax: 4, n68: N68() },
     h_zcRE: RZP_SNAP(), h_zcRS: RZP_SNAP(4), h_psRN: RZP_SNAP(), h_psRZ: RZP_SNAP(4) });   // (EO-0s8d, Shiftable EO: whole RZP up to 4)
   const qtAllOf = v => Object.fromEntries(QT_FAMS.map(f => [f, Object.fromEntries(QT_SUBS.map(n => [n, v]))]));
   const BUILTIN = [
@@ -1247,7 +1250,7 @@ export default function DRFinderPlus(){
                                      ar: true, arStep, arS, arMax, arBefore, arDuring,
                                      efEom, efRzp, efTrg, subLim:subLimE, qt: qtE, brk: brkE, span: spanE }, raw.scramble);
     }catch(e){ return []; }
-  }, [raw, A, arOn, JSON.stringify(qtE), arE.max, rzpMax, drDepth, stepD, drS, arE.niss, arE.n68, arE.pair, arE.pairMax, subLimE,
+  }, [raw, A, arOn, JSON.stringify(qtE), arE.max, rzpMax, drDepth, stepD, drS, arE.niss, JSON.stringify(arE.n68), arE.pair, arE.pairMax, subLimE,
       arStep, arS, arMax, arBefore, arDuring, JSON.stringify(brkE), spanE]);
   // the best pseudo DR reached from an EO, with its shortest finish; only the best is
   // shown, since the finish search is bounded by it and a +1 list would not be complete
@@ -2110,7 +2113,7 @@ export default function DRFinderPlus(){
         <div className="modal" onClick={e=>e.stopPropagation()}>
           <div className="modal-hd">
             <span>{nmT({ dr:'EO details', ps:'pseudo DR: EO details', zc:'DR-0cXe: EO details' }[openEO])}</span>
-            <button type="button" className="ghost" onClick={()=>{eoD.setPair(true);eoD.setPairMax(4);eoD.setN68(true);}}>Default</button>
+            <button type="button" className="ghost" onClick={()=>{eoD.setPair(true);eoD.setPairMax(4);eoD.setN68(N68());}}>Default</button>
             <button type="button" className="mclose" aria-label="Close" onClick={()=>setOpenEO(false)}>&times;</button>
           </div>
           <div className="modal-body">
@@ -2119,7 +2122,8 @@ export default function DRFinderPlus(){
                                color="var(--eo)" onChange={eoD.setPairMax}/>}
             <div className="nis-sec"/>
             <div className={eoD.niss ? '' : 'dis'}>
-              <Check on={eoD.n68} onChange={eoD.setN68} help="niss68">NISS EO with a 6- or 8-edge inverse part</Check>
+              <Check on={eoD.n68[6]} onChange={v=>eoD.setN68({ ...eoD.n68, 6: v })} help="niss6">NISS EO with a 6-edge inverse part</Check>
+              <Check on={eoD.n68[8]} onChange={v=>eoD.setN68({ ...eoD.n68, 8: v })} help="niss8">NISS EO with an 8-edge inverse part</Check>
             </div>
           </div>
         </div>
