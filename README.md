@@ -31,11 +31,13 @@ The left panel has one tab for each DR family. Each family can be reached from s
 - pseudo DR: from EO or EO-0s8d, through an RZP.
 - DR-0cXe: from EO or Shiftable EO, through an RZP, then into a DR.
 
-The finish after the DR is the optimal one within the settings. The settings include the quarter-turn limits per HTR subset, and optional DR-breaking finishes (HTR-1s, 4a1,4e, HTR-2s). A DR-breaking finish is used only when it is shorter; when the same moves read as an ordinary HTR and finish on one side, they are written that way.
+The finish after the DR is the optimal one within the settings. The settings include the quarter-turn limits per HTR subset, and optional DR-breaking finishes (HTR-1s, 4a1,4e, HTR-2s). DR-breaking is set in the DR tab and is used by every family (DR-Xs, pseudo DR and DR-0cXe try it on the DR of each row's best finish). A DR-breaking finish is used only when it is shorter; when the same moves read as an ordinary HTR and finish on one side, they are written that way.
 
 Every RZP stage can be switched off (the EO, wrong-axis, RZP-Xs, pseudo DR and DR-0cXe ones): the route is then read without it, for example wrong-axis EO → DR or Slice EO → DR-Xs, the first step ending at its last quarter turn.
 
 Each RZP has a NISS row (next to Triggers) that opens its NISS settings: before step (the RZP starts on the other side from the EO), during step (the RZP itself uses both sides), and for DR the switch by ARM + pairs (sub-7 rate, the table from blog.uesyuu.com, or your own rule: drag each ARM to the fewest pairs it switches at, or to "never"). Before step can be decided by the EO: only after an EO of at most N moves, or only while the scramble has fewer than N EOs within the EO settings (the box shows the count for the scramble you typed; for Shiftable EO and EO-0s8d it counts those steps).
+
+pseudo DR has two limits of its own: Moves after the EO (besides the search up to Max moves, pseudo DRs are looked for from every EO within its limit, up to this many more moves; 0 = off) and, in its DR step, Moves before the layer turns.
 
 pseudo DR and DR-0cXe use the DR tab's EO settings unless their "Same as DR" is turned off.
 
@@ -62,7 +64,15 @@ The (?) buttons next to some settings explain them in more detail.
 
 ## Source and build
 
-The source is `src/DRfinderPlus.jsx` (one React component; the search engine runs in a Web Worker made from the same file). `app.js` is built from it:
+The source is in `src/`:
+
+- `engine.js`: the search engine (`__drEngine`, one self-contained function; the Web Worker runs it from its text)
+- `worker.js`: the background search (Web Workers) and the calls into the engine
+- `controls.jsx`: settings, names, notes and the small controls the page is built from
+- `App.jsx`: the page (one React component)
+- `entry.jsx`: starts the page
+
+`app.js` is built from them:
 
 ```
 npm install
@@ -73,7 +83,7 @@ Only whitespace is minified: the Worker is made from the source text of some fun
 
 ## Editing
 
-The owner and an invited collaborator edit `src/DRfinderPlus.jsx`; on every push to `main`, GitHub Actions builds `app.js` and publishes the site. See [CONTRIBUTING.md](CONTRIBUTING.md) (English and Japanese).
+The owner and an invited collaborator edit the files in `src/`; on every push to `main`, GitHub Actions builds `app.js` and publishes the site. See [CONTRIBUTING.md](CONTRIBUTING.md) (English and Japanese).
 
 ## License
 
