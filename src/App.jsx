@@ -488,6 +488,14 @@ export default function DRFinderPlus(){
         for(const k of ['h_zcRE', 'h_zcRS', 'h_psRN', 'h_psRZ']) if(v[k] && isOld(v[k].trg)) v[k] = { ...v[k], trg: null };
         localStorage.setItem('drfp-def1216', '1');
       }
+      // the RZP limit settings saved by the first versions (2026-12-15/16) come back to the
+      // default once: Same for all, and every DRM Same as RZP under Per DRM
+      if(v && !localStorage.getItem('drfp-drm1216')){
+        v = { ...v };
+        for(const k of ['rzpDrm', 'waRzpDrm', 'efRzpDrm', 'xsRzpDrm']) if(k in v) v[k] = DRM_DEF;
+        for(const k of ['h_zcRE', 'h_zcRS', 'h_psRN', 'h_psRZ']) if(v[k] && v[k].drm) v[k] = { ...v[k], drm: DRM_DEF };
+      }
+      localStorage.setItem('drfp-drm1216', '1');
       loadSnap(v); }catch(e){}
     loadedRef.current = true; }, []);
   useEffect(() => { if(!loadedRef.current) return;
@@ -1409,7 +1417,7 @@ export default function DRFinderPlus(){
   // RZP limits by DRM, in a trigger dialog: each DRM takes the stage's limit or has its own
   // (which starts at the stage's); rows of the same DRM share it
   const drmCtl = (d, setD, base, plus, max) => ({ d,
-    mode: same => setD(o => ({ ...o, same })),
+    mode: same => setD(o => ({ ...o, same })), reset: () => setD(DRM_DEF),
     lim: d.same ? null : { max, plus,
       own: k => d.m[drmKeyOf(k)] != null,
       get: k => { const v = d.m[drmKeyOf(k)]; return v != null ? v : base; },
@@ -2016,7 +2024,7 @@ export default function DRFinderPlus(){
             <span>{nmT('DR-Xs triggers')}</span>
             <button type="button" className="ghost" onClick={()=>{setXsTrg(TRG.map(()=>true)); setXsFeTrg(A.XS_FE_TRIGGERS.map(()=>true));}}>All</button>
             <button type="button" className="ghost" onClick={()=>{setXsTrg(TRG.map(()=>false)); setXsFeTrg(A.XS_FE_TRIGGERS.map(()=>false));}}>None</button>
-            <button type="button" className="ghost" onClick={()=>{setXsTrg(null); setXsFeTrg(null);}}>Default</button>
+            <button type="button" className="ghost" onClick={()=>{setXsTrg(null); setXsFeTrg(null); ctlXs.reset();}}>Default</button>
             <button type="button" className="mclose" aria-label="Close" onClick={()=>setOpenXsT(false)}>&times;</button>
           </div>
           <div className="modal-body pref">
@@ -2062,7 +2070,7 @@ export default function DRFinderPlus(){
         <div className="modal" onClick={e=>e.stopPropagation()}>
           <div className="modal-hd">
             <span>{nmT({ dr:'EO details', ps:'pseudo DR: EO details', zc:'DR-0cXe: EO details' }[openEO])}</span>
-            <button type="button" className="ghost" onClick={()=>{eoD.setPair(true);eoD.setPairMax(5);}}>Default</button>
+            <button type="button" className="ghost" onClick={()=>{eoD.setPair(true);eoD.setPairMax(4);}}>Default</button>
             <button type="button" className="mclose" aria-label="Close" onClick={()=>setOpenEO(false)}>&times;</button>
           </div>
           <div className="modal-body">
@@ -2419,7 +2427,7 @@ export default function DRFinderPlus(){
           <div className="modal-hd">
             <span>EO-free triggers</span>
             <button type="button" className="ghost" onClick={()=>setEfTrg(EF.map(()=>true))}>All</button>
-            <button type="button" className="ghost" onClick={()=>setEfTrg(EF_DEF())}>Default</button>
+            <button type="button" className="ghost" onClick={()=>{ setEfTrg(EF_DEF()); ctlEf.reset(); }}>Default</button>
             <button type="button" className="ghost" onClick={()=>setEfTrg(EF.map(()=>false))}>None</button>
             <button type="button" className="ghost" onClick={()=>{
               const txt = EF.map((r,i)=> efTrg[i]
@@ -2444,7 +2452,7 @@ export default function DRFinderPlus(){
             <span>wrong-axis triggers</span>
             <button type="button" className="ghost" onClick={()=>setWaTrg(WAG.map(()=>true))}>All</button>
             <button type="button" className="ghost" onClick={()=>setWaTrg(WAG.map(()=>false))}>None</button>
-            <button type="button" className="ghost" onClick={()=>setWaTrg(WAG.map(()=>true))}>Default</button>
+            <button type="button" className="ghost" onClick={()=>{ setWaTrg(WAG.map(()=>true)); ctlWa.reset(); }}>Default</button>
             <button type="button" className="ghost" onClick={()=>{
               const txt = WAG.map((g,i)=> waTrg[i] ? g.t+'\t'+g.rzp : null).filter(Boolean).join('\n');
               try{ copyText(txt); setCopied(true);
@@ -2484,7 +2492,7 @@ export default function DRFinderPlus(){
             <span>{tD.name}</span>
             <button type="button" className="ghost" onClick={()=>tD.set(TRG.map(()=>true))}>All</button>
             <button type="button" className="ghost" onClick={()=>tD.set(TRG.map(()=>false))}>None</button>
-            <button type="button" className="ghost" onClick={()=>tD.set(TRG_DEF())}>Default</button>
+            <button type="button" className="ghost" onClick={()=>{ tD.set(TRG_DEF()); tD.ctl.reset(); }}>Default</button>
             <button type="button" className="ghost" onClick={()=>{
               const txt = TRG.map((t,i)=> tD.trg[i] ? t+'\t'+TRGDRM[i] : null)
                 .filter(Boolean).join('\n');
