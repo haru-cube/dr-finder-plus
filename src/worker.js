@@ -461,6 +461,8 @@ export const CSS = `
     padding:.9rem .95rem 1rem}
   .set{align-self:start}
   .set-ft{display:flex;justify-content:flex-end;gap:.6rem;margin-top:.9rem}
+  .hist-bt{display:flex;gap:.4rem;margin-right:auto}
+  .set-ft button:disabled{opacity:.4;cursor:default}
   .link{color:var(--mut);font-size:.8rem}
   .link:hover{color:var(--txt)}
 

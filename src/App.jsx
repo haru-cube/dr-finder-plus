@@ -498,6 +498,35 @@ export default function DRFinderPlus(){
       localStorage.setItem('drfp-drm1216', '1');
       loadSnap(v); }catch(e){}
     loadedRef.current = true; }, []);
+  // ---- undo / redo of the left-hand settings: each change is a step (changes within 0.7 s of
+  // each other, a slider being dragged, are one step); loading, undo and redo, and what follows
+  // from them by itself within 0.4 s, are not steps
+  const histRef = useRef({ back: [], fwd: [], last: null, t: 0, quiet: 0 });
+  const [histN, setHistN] = useState([0, 0]);
+  const UNDO_MAX = 100;
+  useEffect(() => { histRef.current.quiet = Date.now() + 800; }, []);      // the load settles first
+  useEffect(() => {
+    const h = histRef.current, now = Date.now();
+    if(h.last === null || now < h.quiet){ h.last = snapJ; return; }
+    if(snapJ === h.last) return;
+    if(now - h.t > 700){ h.back.push(h.last); if(h.back.length > UNDO_MAX) h.back.shift(); }
+    h.fwd = []; h.t = now; h.last = snapJ;
+    setHistN([h.back.length, 0]);
+  }, [snapJ]);
+  const histGo = dir => { const h = histRef.current, from = dir < 0 ? h.back : h.fwd, to = dir < 0 ? h.fwd : h.back;
+    if(!from.length) return;
+    const v = from.pop(); to.push(h.last); h.last = v; h.t = 0; h.quiet = Date.now() + 400;
+    try{ loadSnap(JSON.parse(v)); }catch(e){}
+    setHistN([h.back.length, h.fwd.length]); };
+  // Ctrl/Cmd + Z, Ctrl/Cmd + Shift + Z (or Ctrl + Y), outside text boxes
+  useEffect(() => {
+    const k = e => { if(!(e.ctrlKey || e.metaKey)) return;
+      const t = e.target, tag = t && t.tagName;
+      if(tag === 'INPUT' && !['range', 'checkbox', 'radio', 'button'].includes(t.type) || tag === 'TEXTAREA' || (t && t.isContentEditable)) return;
+      const z = e.key === 'z' || e.key === 'Z', y = e.key === 'y' || e.key === 'Y';
+      if(z && !e.shiftKey){ e.preventDefault(); histGo(-1); }
+      else if((z && e.shiftKey) || y){ e.preventDefault(); histGo(1); } };
+    window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); });
   useEffect(() => { if(!loadedRef.current) return;
     try{ localStorage.setItem('drfp-search', snapJ); }catch(e){} }, [snapJ]);
   const [presets,setPresets]=useState(() => { try{ return JSON.parse(localStorage.getItem('drfp-presets') || '{}') || {}; }catch(e){ return {}; } });
@@ -1727,6 +1756,12 @@ export default function DRFinderPlus(){
         </Route>)}
 
         <div className="set-ft">
+          <span className="hist-bt">
+            <button type="button" className="ghost" disabled={!histN[0]} onClick={()=>histGo(-1)}
+                    title="Back to the settings before the last change (Ctrl+Z)" aria-label="Undo the last settings change">Undo</button>
+            <button type="button" className="ghost" disabled={!histN[1]} onClick={()=>histGo(1)}
+                    title="Forward again (Ctrl+Shift+Z)" aria-label="Redo the settings change">Redo</button>
+          </span>
           <button type="button" className="ghost" onClick={()=>setOpenPre(true)}>Presets</button>
           <button type="button" className="ghost" onClick={resetAll}>Reset defaults</button>
         </div>

@@ -62,6 +62,8 @@ The (?) buttons next to some settings explain them in more detail.
 - Changing how the results are read or finished (RZP, NISS, triggers, Slice EO and so on) finishes them again by itself, without a new search. What is already worked out is reused: a narrower setting mostly needs nothing new (only rows that can now be the best are finished), and going back to a setting used since the search takes its results as they were. Only a wider search range asks to search again. The question can be turned off in Settings > Search (Ask to search again); the gear in the question opens that setting. With it off, the results stay and are marked "Settings changed since the search."
 - A search with long limits can take tens of seconds. You can stop it at any time; the results found so far stay.
 
+Undo and Redo (below the settings, or Ctrl+Z / Ctrl+Shift+Z outside text boxes) step back and forward through the changes to the left-hand settings, up to 100 steps; changes less than 0.7 s apart (a slider being dragged) are one step. The steps are not kept when the page is closed.
+
 ## Source and build
 
 The source is in `src/`:
