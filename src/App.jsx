@@ -1758,9 +1758,11 @@ export default function DRFinderPlus(){
         <div className="set-ft">
           <span className="hist-bt">
             <button type="button" className="ghost" disabled={!histN[0]} onClick={()=>histGo(-1)}
-                    title="Back to the settings before the last change (Ctrl+Z)" aria-label="Undo the last settings change">Undo</button>
+                    title="Undo: back to the settings before the last change (Ctrl+Z)" aria-label="Undo the last settings change">
+              <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M7.5 5 3.5 9l4 4" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"/><path d="M3.8 9h8.2a4.5 4.5 0 0 1 0 9H9" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"/></svg></button>
             <button type="button" className="ghost" disabled={!histN[1]} onClick={()=>histGo(1)}
-                    title="Forward again (Ctrl+Shift+Z)" aria-label="Redo the settings change">Redo</button>
+                    title="Redo: forward again (Ctrl+Shift+Z)" aria-label="Redo the settings change">
+              <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M12.5 5l4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"/><path d="M16.2 9H8a4.5 4.5 0 0 0 0 9h3" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"/></svg></button>
           </span>
           <button type="button" className="ghost" onClick={()=>setOpenPre(true)}>Presets</button>
           <button type="button" className="ghost" onClick={resetAll}>Reset defaults</button>
