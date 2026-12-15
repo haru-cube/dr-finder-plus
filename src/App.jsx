@@ -1612,7 +1612,7 @@ export default function DRFinderPlus(){
               </div>))}
             <div className={xsOnR ? '' : 'dis'}>{spanOpener('xs')}</div>
           </Stage>
-          <Stage k="dr" name="Slice fix">
+          <Stage k="dr" name="DR">
             <Seg small value={xsFixMode} onChange={setXsFixMode}
                  options={[['len','max moves'],['plus','shortest +n']]}/>
             {xsFixMode === 'len'
