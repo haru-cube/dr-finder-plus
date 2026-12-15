@@ -1907,8 +1907,9 @@ export default function DRFinderPlus(){
             </PSec>
 
             <PSec title="Move count">
-              <Seg small value={pref.count} onChange={v=>setR({ count: v })}
-                   options={[['total','total'],['step','step'],['both','step/total'],['none','off']]}/>
+              <div className="prow col"><span>Count</span>
+                <Seg small value={pref.count} onChange={v=>setR({ count: v })}
+                     options={[['total','total'],['step','step'],['both','step/total'],['none','off']]}/></div>
               <div className={'sub-set' + (pref.count === 'none' ? ' dis' : '')}>
                 <Check on={pref.paren} onChange={v=>setR({ paren: v })}>Count in ( )</Check>
                 <div className={pref.count === 'total' ? 'dis' : ''}>

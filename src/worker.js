@@ -709,8 +709,15 @@ export const CSS = `
   .psec-b{display:flex;flex-direction:column;gap:.15rem}
   .psec .fam-ex{margin:.35rem 0 0;line-height:1.7}
   .psec .seg:not(.inline){margin:.15rem 0 .2rem}
-  .prow.col{flex-direction:column;align-items:stretch;gap:.3rem}
-  .prow.col .seg{flex-wrap:wrap}
+  /* a setting with choices: the name on the left, the choices on the right at their own width
+     (on a narrow screen they go under the name) */
+  .prow.col .seg{flex:0 1 auto;margin-left:auto;flex-wrap:wrap;justify-content:flex-end}
+  .prow.col .seg button{flex:0 0 auto;padding-left:.75rem;padding-right:.75rem}
+  @media (max-width:560px){
+    .prow.col{flex-direction:column;align-items:stretch;gap:.3rem}
+    .prow.col .seg{margin-left:0}
+    .prow.col .seg button{flex:1 1 auto}
+  }
   /* the recon preview stays in view above the Recon settings */
   .prev-wrap{position:sticky;top:-1rem;z-index:2;margin:-1rem -1rem .8rem;padding:.7rem 1rem .75rem;
     background:var(--panel);border-bottom:1px solid var(--line)}
