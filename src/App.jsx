@@ -145,9 +145,8 @@ export default function DRFinderPlus(){
     if(!shows(prevS)){ const hit = RECON_SAMPLES.map(x => x[0]).find(shows); if(hit) setPrevS(hit); }
     setPref(o);
   };
-  const [pref,setPrefRaw]=useState(() => {
-    try{ const v = JSON.parse(localStorage.getItem('drfp-settings') || 'null');
-         if(v && typeof v === 'object'){
+  // Settings saved by an older version (in the browser or in a file): brought up to this one
+  const fixPref = v => {
            // saved before these settings changed: the RZP line choice moves to two switches,
            // and the finish split / "slice fix" take their new defaults
            if(!v.ver || v.ver < PREF_VER){
@@ -175,7 +174,10 @@ export default function DRFinderPlus(){
            if(v.eoAx === true && !('axEO' in v))
              for(const [k] of EO_AX_ROWS) v[k] = v.eoAxA ? 'axis' : 'ax';
            delete v.eoAx; delete v.eoAxA;
-           return { ...PREF_DEF, ...v }; } }catch(e){}
+    return { ...PREF_DEF, ...v }; };
+  const [pref,setPrefRaw]=useState(() => {
+    try{ const v = JSON.parse(localStorage.getItem('drfp-settings') || 'null');
+         if(v && typeof v === 'object') return fixPref(v); }catch(e){}
     return { ...PREF_DEF };
   });
   // the family names chosen in Settings, for nmT (set on every render, before the children)
@@ -546,6 +548,64 @@ export default function DRFinderPlus(){
     try{ localStorage.setItem('drfp-search', snapJ); }catch(e){} }, [snapJ]);
   const [presets,setPresets]=useState(() => { try{ return JSON.parse(localStorage.getItem('drfp-presets') || '{}') || {}; }catch(e){ return {}; } });
   const savePresets = p => { setPresets(p); try{ localStorage.setItem('drfp-presets', JSON.stringify(p)); }catch(e){} };
+  // ---- the settings in a file on the computer: the search settings, the saved presets and
+  // Settings (names, recon, display), each chosen to go in or not; loading takes what the file
+  // has of the chosen parts (presets of the same name are replaced, the others kept)
+  const FILE_APP = 'DR finder Plus settings';
+  const [fileInc,setFileInc]=useState({ search: true, presets: true, pref: true });
+  const [fileMsg,setFileMsg]=useState(null);     // [ok, text]
+  const fileRef = useRef(null);
+  const fileSave = () => {
+    const o = { app: FILE_APP, ver: 1, saved: new Date().toISOString() };
+    if(fileInc.search) o.search = snapNow();
+    if(fileInc.presets) o.presets = presets;
+    if(fileInc.pref) o.settings = pref;
+    const d = new Date(), pad = n => String(n).padStart(2, '0');
+    const name = 'dr-finder-plus-settings-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '.json';
+    const url = URL.createObjectURL(new Blob([JSON.stringify(o, null, 1)], { type: 'application/json' }));
+    const a = document.createElement('a'); a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    setFileMsg([true, 'Saved ' + name + '.']);
+  };
+  const fileLoad = f => {
+    if(!f) return;
+    const rd = new FileReader();
+    rd.onload = () => {
+      let o = null; try{ o = JSON.parse(rd.result); }catch(e){}
+      if(!o || o.app !== FILE_APP){ setFileMsg([false, 'This is not a DR finder Plus settings file. Nothing was changed.']); return; }
+      const got = [];
+      if(fileInc.search && o.search && typeof o.search === 'object'){ loadSnap(o.search); got.push('search settings'); }
+      if(fileInc.presets && o.presets && typeof o.presets === 'object'){
+        const n = Object.keys(o.presets).length;
+        savePresets({ ...presets, ...o.presets }); got.push(n + ' preset' + (n === 1 ? '' : 's')); }
+      if(fileInc.pref && o.settings && typeof o.settings === 'object'){
+        const n = fixPref({ ...o.settings });
+        setPrefRaw(n); try{ localStorage.setItem('drfp-settings', JSON.stringify(n)); }catch(e){}
+        got.push('Settings'); }
+      setFileMsg(got.length ? [true, 'Loaded ' + got.join(', ') + '.']
+                            : [false, 'The file has none of the chosen parts. Nothing was changed.']);
+    };
+    rd.onerror = () => setFileMsg([false, 'The file could not be read.']);
+    rd.readAsText(f);
+  };
+  const fileSec = () => (
+    <PSec title="File">
+      <p className="note">Save the settings to a file on this computer, or load them from one (on another computer or browser, too).</p>
+      <div className="file-inc">
+        <Check on={fileInc.search} onChange={v=>setFileInc(o=>({ ...o, search: v }))}>Search settings</Check>
+        <Check on={fileInc.presets} onChange={v=>setFileInc(o=>({ ...o, presets: v }))}>Saved presets</Check>
+        <Check on={fileInc.pref} onChange={v=>setFileInc(o=>({ ...o, pref: v }))}>Settings (names, recon, display)</Check>
+      </div>
+      <div className="prow file-bt">
+        <button type="button" className="ghost" disabled={!fileInc.search && !fileInc.presets && !fileInc.pref} onClick={fileSave}>Save to a file</button>
+        <button type="button" className="ghost" disabled={!fileInc.search && !fileInc.presets && !fileInc.pref}
+                onClick={()=>{ setFileMsg(null); fileRef.current && fileRef.current.click(); }}>Load a file</button>
+        <input ref={fileRef} type="file" accept=".json,application/json" hidden
+               onChange={e=>{ fileLoad(e.target.files && e.target.files[0]); e.target.value = ''; }}/>
+      </div>
+      {fileMsg && <p className={'file-msg' + (fileMsg[0] ? '' : ' bad')} role="status">{fileMsg[1]}</p>}
+    </PSec>);
   const [openPre,setOpenPre]=useState(false), [preName,setPreName]=useState('');
   const cl = (v, m) => Math.max(0, Math.min(m, v));
   // where the RZP ends at the latest, counted on the whole solution
@@ -1876,6 +1936,7 @@ export default function DRFinderPlus(){
                 <button type="button" key={k} className="pref-go" onClick={()=>setPrefPage(k)}>
                   <span className="pg-n">{k}</span><span className="pg-d">{nmT(d)}</span><span className="pg-c" aria-hidden="true">&rsaquo;</span></button>))}
             </div>)}
+            {prefPage == null && fileSec()}
             {prefPage === 'Names' && (<>
             <PSec title="Families">
               <div className="prow col"><span>DR-Xs</span>
@@ -2405,6 +2466,7 @@ export default function DRFinderPlus(){
                   <button type="button" className="ghost" onClick={()=>{ const p = { ...presets }; delete p[n]; savePresets(p); }}>Delete</button>
                 </span></div>))}
             </PSec>
+            {fileSec()}
           </div>
         </div>
       </div>)}

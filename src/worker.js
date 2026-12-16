@@ -734,6 +734,11 @@ export const CSS = `
   .fmt:focus-visible{outline:2px solid var(--eo);outline-offset:1px}
   .pin.wide{width:12rem}
   .pre-bt{display:flex;gap:.4rem}
+  .file-inc{display:flex;flex-wrap:wrap;gap:.3rem 1.2rem;margin:.5rem 0}
+  .prow.file-bt{justify-content:flex-start;gap:.5rem}
+  .pref-home + .psec{margin-top:1rem}
+  .file-msg{margin:.4rem 0 0;font-size:.8rem;color:var(--mut)}
+  .file-msg.bad{color:var(--bad,#e5736b)}
   .pre-bi{align-items:flex-start}
   .pre-nm{display:flex;flex-wrap:wrap;align-items:baseline;gap:.15rem .5rem;min-width:0;flex:1}
   .pre-note{flex-basis:100%;font-size:.82em;color:var(--mut);line-height:1.4}
