@@ -851,6 +851,7 @@ export const CSS = `
   .drm-hd{margin-bottom:.4rem}
   .trg-row{display:grid;grid-template-columns:minmax(6.5rem,8.5rem) auto auto 1fr;align-items:center;gap:.6rem;margin-top:.3rem}
   .trg-row .opener{min-width:0}
+  @media (min-width:641px){ .trows.wide .trg-row{grid-template-columns:minmax(10rem,11.5rem) auto auto 1fr} }
   .trg-row.off .opener .cnt{color:var(--dim)}
   .trg-row .tl-sl{display:grid;grid-template-columns:1fr 2.4rem;align-items:center;gap:.5rem;min-width:0}
   .trg-row .tl-sl.same{opacity:.35;pointer-events:none}

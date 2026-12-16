@@ -193,6 +193,14 @@ export default function DRFinderPlus(){
     try{ localStorage.setItem('drfp-settings', JSON.stringify(n)); }catch(e){} return n; });
   // the EO-free table comes from the engine; declare it before anything reads it
   const EF = A ? A.EOFREE : [];
+  // an EO-free class with its fs and fd written out ('2c2e 1fd' -> '2c2e 0fs 1fd'), as in the recon;
+  // the EO-free triggers are grouped by it, and its own RZP limit goes by it too
+  const efF = r => { const m = /^(\S+)(?: (\d+)fs)?(?: (\d+)fd)?$/.exec(r); return m ? m[1] + ' ' + (m[2] || 0) + 'fs ' + (m[3] || 0) + 'fd' : r; };
+  // a limit saved by the DRM alone (before 2026-12-17) goes to each of its classes
+  const efDrmFix = d => { const m = { ...d.m }; let ch = false;
+    for(const k of Object.keys(m)) if(!/fs/.test(k)){ for(const r of EF) if(r.rzp.split(' ')[0] === k && m[efF(r.rzp)] == null) m[efF(r.rzp)] = m[k];
+      delete m[k]; ch = true; }
+    return ch ? { ...d, m } : d; };
   const [useRZP,setUseRZP]=useState(true);
   // How the RZP and the DR limits count, each on its own: 'total' = moves of the whole
   // solution so far (as before), 'step' = moves inside that step only, from 0.  Switching
@@ -413,7 +421,7 @@ export default function DRFinderPlus(){
     xsSmOn:[xsSmOn,setXsSmOn], xsSm:[xsSm,setXsSm],
     xsRzpOn:[xsRzpOn,setXsRzpOn], waRzpOn:[waRzpOn,setWaRzpOn],
     rzpDrm:[rzpDrm,v=>setRzpDrm(fixDrm(v))], waRzpDrm:[waRzpDrm,v=>setWaRzpDrm(fixDrm(v))],
-    efRzpDrm:[efRzpDrm,v=>setEfRzpDrm(fixDrm(v))], xsRzpDrm:[xsRzpDrm,v=>setXsRzpDrm(fixDrm(v))],
+    efRzpDrm:[efRzpDrm,v=>setEfRzpDrm(efDrmFix(fixDrm(v)))], xsRzpDrm:[xsRzpDrm,v=>setXsRzpDrm(fixDrm(v))],
     xsDrStep:[xsDrStep,setXsDrStep], xsDrS:[xsDrS,setXsDrS], rzpS:[rzpS,setRzpS], waRzpS:[waRzpS,setWaRzpS],
     efRzpS:[efRzpS,setEfRzpS], stepW:[stepW,setStepW], stepF:[stepF,setStepF], waTrg:[waTrg,setWaTrg],
     eoFree:[eoFree,setEoFree], edh:[edh,setEdh], arOn:[arOn,setArOn], arStep:[arStep,setArStep], arS:[arS,setArS],
@@ -1525,19 +1533,19 @@ export default function DRFinderPlus(){
   // class at the stage's limit, or at its own from before) and the per-row sliders
   // RZP limits by DRM, in a trigger dialog: each DRM takes the stage's limit or has its own
   // (which starts at the stage's); rows of the same DRM share it
-  const drmCtl = (d, setD, base, plus, max) => ({ d,
+  const drmCtl = (d, setD, base, plus, max, _keys, kf = drmKeyOf) => ({ d,
     mode: same => setD(o => ({ ...o, same })), reset: () => setD(DRM_DEF),
     lim: d.same ? null : { max, plus,
-      own: k => d.m[drmKeyOf(k)] != null,
-      get: k => { const v = d.m[drmKeyOf(k)]; return v != null ? v : base; },
-      setOwn: (k, on) => setD(o => { const m = { ...o.m }, kk = drmKeyOf(k);
+      own: k => d.m[kf(k)] != null,
+      get: k => { const v = d.m[kf(k)]; return v != null ? v : base; },
+      setOwn: (k, on) => setD(o => { const m = { ...o.m }, kk = kf(k);
         if(on) m[kk] = Math.min(base, max); else delete m[kk]; return { ...o, m }; }),
-      set: (k, v) => setD(o => ({ ...o, m: { ...o.m, [drmKeyOf(k)]: v } })) } });
+      set: (k, v) => setD(o => ({ ...o, m: { ...o.m, [kf(k)]: v } })) } });
   const laneCtl = (r, wMax, keys) => drmCtl(r.drm, r.setDrm, r.step ? r.s : r.max, r.step, (r.step ? 2 : wMax) + P1, keys);
   const TRK = A ? A.TRIGGER_DRM : [];
   const ctlDr = drmCtl(rzpDrm, setRzpDrm, stepR ? rzpS : rzpMax, stepR, (stepR ? 2 : 7) + P1, TRK);
   const ctlWa = drmCtl(waRzpDrm, setWaRzpDrm, stepW ? waRzpS : waRzp, stepW, (stepW ? 2 : 4) + P1, WAG.map(g => g.rzp));
-  const ctlEf = drmCtl(efRzpDrm, setEfRzpDrm, stepF ? efRzpS : efRzp, stepF, (stepF ? 2 : 4) + P1, EF.map(r => r.rzp));
+  const ctlEf = drmCtl(efRzpDrm, setEfRzpDrm, stepF ? efRzpS : efRzp, stepF, (stepF ? 2 : 4) + P1, EF.map(r => r.rzp), efF);
   const ctlXs = drmCtl(xsRzpDrm, setXsRzpDrm, xsRzpStep ? xsRzpS : xsRzp, xsRzpStep, (xsRzpStep ? 2 : 4) + P1,
                        [...TRK, ...(A ? A.XS_FE_CLASS : [])]);
   const byDrm = d => false;           // (the stage's limit stays for the DRMs without their own)
@@ -2553,7 +2561,7 @@ export default function DRFinderPlus(){
             <button type="button" className="ghost" onClick={()=>setEfTrg(EF.map(()=>false))}>None</button>
             <button type="button" className="ghost" onClick={()=>{
               const txt = EF.map((r,i)=> efTrg[i]
-                ? r.t.join(', ')+'\t'+r.rzp+'\t'+r.fb+' / '+r.rl : null)
+                ? r.t.join(', ')+'\t'+efF(r.rzp)+'\t'+r.fb+' / '+r.rl : null)
                 .filter(Boolean).join('\n');
               try{ copyText(txt); }catch(e){}
             }}>Copy</button>
@@ -2561,8 +2569,8 @@ export default function DRFinderPlus(){
           </div>
           <div className="modal-body">
             <DrmHd ctl={ctlEf}/>
-            <GroupRows trg={efTrg} set={setEfTrg} lim={ctlEf.lim}
-                       items={EF.map(r => ({ label: r.t.join(', '), drm: r.rzp.split(' ')[0], n: Math.min(...r.t.map(nMoves)), k: r.rzp }))}/>
+            <GroupRows trg={efTrg} set={setEfTrg} lim={ctlEf.lim} wide
+                       items={EF.map(r => ({ label: r.t.join(', '), drm: efF(r.rzp), n: Math.min(...r.t.map(nMoves)) }))}/>
           </div>
         </div>
       </div>)}

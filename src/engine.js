@@ -4679,7 +4679,9 @@ function eoN68OK(X0, nm, ep, x, n68){
   return !bl.includes(C.badEdges(C.applySeq(X0, nm.slice(0, ep[0])), x));
 }
 function drmKey(cls){ const m = String(cls == null ? '' : cls).match(/\d+c\d+e/g); return m ? m[m.length - 1] : null; }
-function rzL(map, cls, base){ if(!map) return base; const k = drmKey(cls); return k && map[k] != null ? map[k] : base; }
+// a limit of the whole class first (an EO-free class with its fs and fd: '2c2e 0fs 1fd'), else the DRM's
+function rzL(map, cls, base){ if(!map) return base; if(cls != null && map[cls] != null) return map[cls];
+  const k = drmKey(cls); return k && map[k] != null ? map[k] : base; }
 function route(nm, im, drAxis, lim, X0){
   let L = Object.assign({}, LIMITS, lim || {});
   const perp = [0, 1, 2].filter(a => a !== drAxis);
@@ -4788,7 +4790,7 @@ function route(nm, im, drAxis, lim, X0){
           const tn = EOFREE_T_OF.get(tail);
           found = { row: EOFREE[ri], pos, len: pos[0] + pos[1], side, lab, trig: (tn && tn.get(ri)) || EOFREE[ri].t[0] }; }
       }
-    if(found && (SF || found.len <= rzL(L.efRzpDrm, found.row.rzp, L.efRzp)) && drFits(found.len)){
+    if(found && (SF || found.len <= rzL(L.efRzpDrm, efFull(found.row.rzp), L.efRzp)) && drFits(found.len)){
       // The EOM is the EO-XsYd of one of the two axes off the DR axis.  The moves from the
       // EOM to the RZP are that axis's EO moves, which leave its label as it is, so the EOM
       // ends - like an EO - at the last quarter turn on that axis before the RZP, on each
@@ -4819,7 +4821,7 @@ function route(nm, im, drAxis, lim, X0){
         if(!ep || q[0] + q[1] < ep[0] + ep[1]){ ep = q; eoLab = lab; eoAx = x; }
       }
       if(ep && ep[0] + ep[1] <= L.efEom
-         && (!SF || found.len - (ep[0] + ep[1]) <= rzL(L.efRzpDrm, found.row.rzp, L.efRzpS)))
+         && (!SF || found.len - (ep[0] + ep[1]) <= rzL(L.efRzpDrm, efFull(found.row.rzp), L.efRzpS)))
         return { kind:'EO-free', eoAxis:drAxis, eo:ep[0] + ep[1], eoPos:ep, eomLab:eoLab, eomAx:eoAx,
                  mid:found.len, midPos:found.pos,
                  st, eoFree:found.row, efTrig:found.trig };

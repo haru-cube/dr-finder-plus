@@ -43,17 +43,19 @@ export function LazyFold({ open, children }){
       <div className="lfold-in">{shown && children}</div>
     </div>);
 }
-export function GroupRows({ items, trg, set, dis, lim }){
+export function GroupRows({ items, trg, set, dis, lim, wide }){
   const [open, setOpen] = useState({});
   const rows = [], at = {};
   items.forEach((it, i) => { const k = it.n + ':' + it.drm;
     if(!(k in at)){ at[k] = rows.length; rows.push({ n: it.n, drm: it.drm, idx: [] }); }
     rows[at[k]].idx.push(i); });
+  // by moves, then corners, edges (and an EO-free class's fs, fd)
   const num = d => (d.match(/\d+/g) || [0, 0]).map(Number);
-  rows.sort((u, v) => u.n - v.n || num(u.drm)[0] - num(v.drm)[0] || num(u.drm)[1] - num(v.drm)[1]);
+  const cmpN = (a, b) => { for(let i = 0; i < Math.max(a.length, b.length); i++){ const x = (a[i] || 0) - (b[i] || 0); if(x) return x; } return 0; };
+  rows.sort((u, v) => u.n - v.n || cmpN(num(u.drm), num(v.drm)));
   const ns = [...new Set(rows.map(r => r.n))];
   return (
-    <div className="trows">
+    <div className={'trows' + (wide ? ' wide' : '')}>
       {ns.map(n => (
         <div key={n}>
           <h4>{n} move{n > 1 ? 's' : ''}</h4>
