@@ -582,13 +582,13 @@ export function Opener({ label, count, onClick, sw }){
 }
 // General settings: how a recon is written, how the page looks, how much DR-Xs finishing
 // a search does.  Kept in the browser between visits.
-export const PREF_VER = 7;
+export const PREF_VER = 8;
 export const PREF_DEF = { ver: PREF_VER, scrLine:false, nameXs:'DR-Xs', namePs:'pseudo DR', nameAr:'AR', drmOrder:'ce', helpOn:true, helpLang:'en', limPlus:false, askRe:true, efDeep:false, mark:'//', count:'both', paren:true, htrLine:true, fixName:false, empty:'.', zeroF:false, efTrgName:true,
                    finLab:'finish', rzpLab:'rzp', shLab:'xs', drNoE:false, lower:false, cancelN:false, markSp:true,
                    famSub:true, famCF:false, xsStyle:'name',
                    axEO:'off', axWA:'off', ax08:'off', axSEO:'off', axSH:'off', axEOM:'off', seoSlice:true, shAxW:'both',
                    seoName:'Slice EO', misName:'misoriented Slice EO', seoXsYd:true,
-                   drWord:'space', drAx:false, rzpOwn:false, rzpComma:false, comma:true,
+                   drWord:'space', drAx:false, rzpOwn:true, rzpComma:false, comma:true,
                    net:false, others:true, best2:false, solLine:true, frShow:false, faceCol:{ U:'white', D:'yellow', F:'green', B:'blue', R:'red', L:'orange' },
                    align:false, full:false, fullCount:true,
                    theme:'dark', size:'m', zoom:1, layout:'auto', feMax:120, zcMax:120,

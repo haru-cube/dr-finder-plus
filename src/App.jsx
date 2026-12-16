@@ -157,6 +157,8 @@ export default function DRFinderPlus(){
              if(!v.ver || v.ver < 6){ delete v.famCF; if(v.comma === false) delete v.comma; }
              // version 7: the longest solution shown is a Search setting, no limit by default
              if(!v.ver || v.ver < 7) delete v.maxSolF;
+             // version 8: the RZP is on its own line by default (the saved value goes back to it)
+             if(!v.ver || v.ver < 8) delete v.rzpOwn;
              if(!v.ver || v.ver < 4){ if(v.misName === 'misoriented sEO') v.misName = 'misoriented Slice EO'; }
              // version 5: one comma setting for every line, the DR label as two choices, no
              // "other" names
