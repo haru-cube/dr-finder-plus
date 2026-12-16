@@ -22,7 +22,7 @@ export default function DRFinderPlus(){
     return () => { clearTimeout(t); clearTimeout(t2); }; }, []);
 
   // stage limits for the DR breakdown
-  const [eoMax,setEoMax]=useState(4), [rzpMax,setRzpMax]=useState(5), [drMax,setDrMax]=useState(12);
+  const [eoMax,setEoMax]=useState(4), [rzpMax,setRzpMax]=useState(5), [drMax,setDrMax]=useState(11);
   const [waEo,setWaEo]=useState(1),   [waRzp,setWaRzp]=useState(3);
   const [nissEO,setNissEO]=useState(true);
   const [rzpBefore,setRzpBefore]=useState(true), [rzpDuring,setRzpDuring]=useState(false);
@@ -396,7 +396,7 @@ export default function DRFinderPlus(){
   };
   // ---- the search settings (the left panel), kept in the browser and in named presets ----
   const SV = {
-    eoMax:[eoMax,setEoMax], rzpMax:[rzpMax,setRzpMax], drMax:[drMax,setDrMax], waEo:[waEo,setWaEo], waRzp:[waRzp,setWaRzp],
+    eoMax:[eoMax,setEoMax], rzpMax:[rzpMax,setRzpMax], drMax:[drMax,v=>setDrMax(Math.min(12, v))], waEo:[waEo,setWaEo], waRzp:[waRzp,setWaRzp],
     nissEO:[nissEO,setNissEO], niss68:[niss68,setNiss68], rzpBefore:[rzpBefore,setRzpBefore], rzpDuring:[rzpDuring,setRzpDuring], trg:[trg,setTrg],
     rzpBy:[rzpBy,setRzpBy], rzpByLen:[rzpByLen,setRzpByLen], rzpByN:[rzpByN,setRzpByN],
     armSw:[armSw,setArmSw], armMode:[armMode,setArmMode], armPct:[armPct,setArmPct], armThr:[armThr,setArmThr], armForce:[armForce,v=>setArmForce(v && typeof v === 'object' ? v : {})],
@@ -439,7 +439,7 @@ export default function DRFinderPlus(){
   const RZP_SNAP = (max = RZP_DEF.max) => ({ on: RZP_DEF.on, step: RZP_DEF.step, max, s: RZP_DEF.s, niss: RZP_DEF.niss,
                             before: true, by: 'all', byLen: 3, byN: 50, trg: null, drm: DRM_DEF });
   const defSnap = () => ({
-    eoMax: 4, rzpMax: 5, drMax: 12, waEo: 1, waRzp: 3, nissEO: true, niss68: N68(), rzpBefore: true, rzpDuring: false, trg: TRG_DEF(),
+    eoMax: 4, rzpMax: 5, drMax: 11, waEo: 1, waRzp: 3, nissEO: true, niss68: N68(), rzpBefore: true, rzpDuring: false, trg: TRG_DEF(),
     rzpBy: 'all', rzpByLen: 3, rzpByN: 50, armSw: false, armMode: 'sub7', armPct: 30, armThr: {}, armForce: {},
     subOn: true, brkOn: false, brkT: BRK_DEF, spanOn: false, span: 1, fspan: FSPAN_DEF, qtSubF: QT_ALL_DEF(),
     qtModeF: { xs: 'after', ps: 'after', zc: 'after' }, useRZP: true, stepR: true,
@@ -467,7 +467,7 @@ export default function DRFinderPlus(){
        return { ...d, wrongAxis: false, eoFree: false, arOn: false, xsOnR: false, xsCoOn: false,
                 psLaneN: false, psLaneZ: false, zcEoOn: false, zcShOn: false,
                 on: { ...d.on, pseudo: false }, zcOnR: false,     // (these follow the ways in)
-                pairEO: false, stepR: false, rzpMax: 5, drMax: 11,
+                pairEO: false, stepR: false, rzpMax: 5,
                 trg: A && A.trgPick ? A.trgPick(3, ['R U2 F2 R']) : d.trg,
                 armSw: true, armMode: 'sub7', armPct: 30, spanOn: true, span: 1 }; }],
     ['Standard', 'The defaults.', defSnap],
@@ -515,9 +515,10 @@ export default function DRFinderPlus(){
         for(const k of ['h_zcRE', 'h_zcRS', 'h_psRN', 'h_psRZ']) if(v[k] && v[k].drm) v[k] = { ...v[k], drm: DRM_DEF };
       }
       localStorage.setItem('drfp-drm1216', '1');
-      // the DR limit's default went from 11 to 12 (2026-12-16): a saved 11 is the old default
-      if(v && !localStorage.getItem('drfp-dr12')){ if(v.drMax === 11 && !v.stepD) v = { ...v, drMax: 12 }; }
-      localStorage.setItem('drfp-dr12', '1');
+      // the DR limit is 11 by default and 12 at most (2026-12-16; for half a day the default was
+      // 12): a saved 12 from that time goes back to 11, once (a saved 13 is cut to 12 on loading)
+      if(v && localStorage.getItem('drfp-dr12') && !localStorage.getItem('drfp-dr11') && v.drMax === 12) v = { ...v, drMax: 11 };
+      localStorage.setItem('drfp-dr11', '1');
       loadSnap(v); }catch(e){}
     loadedRef.current = true; }, []);
   // ---- undo / redo of the left-hand settings: each change is a step (changes within 0.7 s of
@@ -1687,7 +1688,7 @@ export default function DRFinderPlus(){
             </Stage>
           </Branch>
           <Stage k="dr" name="DR">
-            <Slider label="Max moves" value={drMax} max={13} color="var(--dr)" onChange={setDR}/>
+            <Slider label="Max moves" value={drMax} max={12} color="var(--dr)" onChange={setDR}/>
             <Opener label="HTR subsets" count={<span className="cnt-s">{(subOn ? subCount + ' moves' : 'moves off') + ', ' + qtCount}</span>}
                     onClick={()=>{ setQtFam('dr'); setDview('sub'); setOpenSub(true); }}/>
             <Opener label="Details" count={[brkOn && 'DR-breaking', spanOn && 'RZP +' + span]
