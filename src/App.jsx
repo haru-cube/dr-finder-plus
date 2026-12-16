@@ -22,7 +22,7 @@ export default function DRFinderPlus(){
     return () => { clearTimeout(t); clearTimeout(t2); }; }, []);
 
   // stage limits for the DR breakdown
-  const [eoMax,setEoMax]=useState(4), [rzpMax,setRzpMax]=useState(5), [drMax,setDrMax]=useState(11);
+  const [eoMax,setEoMax]=useState(4), [rzpMax,setRzpMax]=useState(5), [drMax,setDrMax]=useState(12);
   const [waEo,setWaEo]=useState(1),   [waRzp,setWaRzp]=useState(3);
   const [nissEO,setNissEO]=useState(true);
   const [rzpBefore,setRzpBefore]=useState(true), [rzpDuring,setRzpDuring]=useState(false);
@@ -439,7 +439,7 @@ export default function DRFinderPlus(){
   const RZP_SNAP = (max = RZP_DEF.max) => ({ on: RZP_DEF.on, step: RZP_DEF.step, max, s: RZP_DEF.s, niss: RZP_DEF.niss,
                             before: true, by: 'all', byLen: 3, byN: 50, trg: null, drm: DRM_DEF });
   const defSnap = () => ({
-    eoMax: 4, rzpMax: 5, drMax: 11, waEo: 1, waRzp: 3, nissEO: true, niss68: N68(), rzpBefore: true, rzpDuring: false, trg: TRG_DEF(),
+    eoMax: 4, rzpMax: 5, drMax: 12, waEo: 1, waRzp: 3, nissEO: true, niss68: N68(), rzpBefore: true, rzpDuring: false, trg: TRG_DEF(),
     rzpBy: 'all', rzpByLen: 3, rzpByN: 50, armSw: false, armMode: 'sub7', armPct: 30, armThr: {}, armForce: {},
     subOn: true, brkOn: false, brkT: BRK_DEF, spanOn: false, span: 1, fspan: FSPAN_DEF, qtSubF: QT_ALL_DEF(),
     qtModeF: { xs: 'after', ps: 'after', zc: 'after' }, useRZP: true, stepR: true,
@@ -467,7 +467,7 @@ export default function DRFinderPlus(){
        return { ...d, wrongAxis: false, eoFree: false, arOn: false, xsOnR: false, xsCoOn: false,
                 psLaneN: false, psLaneZ: false, zcEoOn: false, zcShOn: false,
                 on: { ...d.on, pseudo: false }, zcOnR: false,     // (these follow the ways in)
-                pairEO: false, stepR: false, rzpMax: 5,
+                pairEO: false, stepR: false, rzpMax: 5, drMax: 11,
                 trg: A && A.trgPick ? A.trgPick(3, ['R U2 F2 R']) : d.trg,
                 armSw: true, armMode: 'sub7', armPct: 30, spanOn: true, span: 1 }; }],
     ['Standard', 'The defaults.', defSnap],
@@ -515,6 +515,9 @@ export default function DRFinderPlus(){
         for(const k of ['h_zcRE', 'h_zcRS', 'h_psRN', 'h_psRZ']) if(v[k] && v[k].drm) v[k] = { ...v[k], drm: DRM_DEF };
       }
       localStorage.setItem('drfp-drm1216', '1');
+      // the DR limit's default went from 11 to 12 (2026-12-16): a saved 11 is the old default
+      if(v && !localStorage.getItem('drfp-dr12')){ if(v.drMax === 11 && !v.stepD) v = { ...v, drMax: 12 }; }
+      localStorage.setItem('drfp-dr12', '1');
       loadSnap(v); }catch(e){}
     loadedRef.current = true; }, []);
   // ---- undo / redo of the left-hand settings: each change is a step (changes within 0.7 s of
