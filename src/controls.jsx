@@ -1,5 +1,5 @@
 // DR finder Plus — settings, names, notes and the small controls the page is built from
-import { useState, useEffect, useRef, useMemo, Fragment } from "react";
+import { useState, useEffect, useLayoutEffect, useRef, useMemo, Fragment } from "react";
 // ---- small controls, kept outside the main component so React keeps them mounted ----
 export const STAGE_C = { eo:'var(--eo)', rzp:'var(--rzp)', dr:'var(--dr)', htr:'var(--htr)', fin:'var(--fin)' };
 // which stage a solution line belongs to, from its label
@@ -904,7 +904,7 @@ export function reconParts(q, f = PREF_DEF){
     const cn = f.count === 'total' ? '' + n : f.count === 'step' ? sc
              : f.count === 'both' ? sc + '/' + n : '';
     const c = cn ? ' ' + (f.paren ? '(' + cn + ')' : cn) : '';
-    return { mv, com: L + c, stage: stageOf(lab) };
+    return { mv, com: L + c, stage: stageOf(lab), fin: lab === 'finish' };
   });
   const w = f.align ? Math.max(...parts.filter(p => !p.bare).map(p => p.mv.length)) : 0;
   for(const p of parts) p.mvP = f.align ? p.mv.padEnd(w) : p.mv;
@@ -967,16 +967,52 @@ export function CubeNet({ fl, col }){
         </g>); })}
     </svg>);
 }
+// The All finish list under a card: every finish of the same length after its DR (all.res
+// from the engine's allFinish), each written on the side the card's finish is on, with the
+// solution's length and its quarter turns; the card's own finish is marked.
+function AllFinish({ all, onCopy, copied }){
+  const r = all.res;
+  if(r === 'busy') return <div className="allf-p"><p className="stat">Finding every finish…</p></div>;
+  if(!r || !r.list.length) return <div className="allf-p"><p className="stat">No finish of {r ? r.L : '?'} moves in the DR group.</p></div>;
+  const txt = x => all.inv ? '(' + invSeq(x.mv).join(' ') + ')' : x.mv.join(' ');
+  return (
+    <div className="allf-p">
+      <div className="allf-hd"><span>{r.list.length}{r.more ? '+' : ''} finish{r.list.length === 1 ? '' : 'es'} of {r.L} moves{r.more ? ' (the first ' + r.list.length + ')' : ''}</span>
+        <button type="button" className={'ghost' + (copied === 'allf' ? ' done' : '')}
+                onClick={() => onCopy('allf', r.list.map(txt).join('\n'))}>{copied === 'allf' ? 'Copied' : 'Copy'}</button></div>
+      <ol className="allf-l">
+        {r.list.map((x, i) => { const t = txt(x);
+          return (<li key={i} className={t === all.own ? 'own' : ''}><code>{t}</code>
+            <span className="allf-n">{x.total} moves, {x.qt} qt</span></li>); })}
+      </ol>
+    </div>);
+}
+const invSeq = a => a.slice().reverse().map(m => m.endsWith("'") ? m[0] : m.endsWith('2') ? m : m + "'");
 // copied: which of this card's buttons was just used ('recon' or 'sol'), or null
-export function SolCard({ q, onCopy, copied, pref }){
+// all / onAll: the All finish list (open, its result) and its button (none for a finish that
+// breaks the DR or a card without a finish)
+export function SolCard({ q, onCopy, copied, pref, all, onAll }){
   // the scramble line goes only into Copy recon (reconText), not onto the card
   const { parts, mark, msp, full } = reconParts(q, pref);
+  const finAt = onAll ? parts.map(p => !!p.fin).lastIndexOf(true) : -1;
+  // All finish sits in the Copy recon column at the height of the finish line: the line's
+  // middle, measured from the top of the card (again whenever the card changes size)
+  const topRef = useRef(null), finRef = useRef(null), [fy, setFy] = useState(null);
+  useLayoutEffect(() => {
+    if(finAt < 0) return;
+    const at = () => { const t = topRef.current, f = finRef.current; if(!t || !f) return;
+      const a = t.getBoundingClientRect(), b = f.getBoundingClientRect();
+      setFy(Math.round(b.top - a.top + b.height / 2)); };
+    at();
+    if(typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(at); ro.observe(topRef.current); return () => ro.disconnect();
+  }, [finAt, q, pref]);
   return (
     <div className="sol" onCopy={plainCopy}>
-      <div className="sol-top">
+      <div className="sol-top" ref={topRef}>
         <div className="rc">
           {parts.map((p, i) => (
-            <div key={i} className={'rl' + (i ? ' lk' : '')} style={{ '--c': STAGE_C[p.stage] }}>
+            <div key={i} ref={i === finAt ? finRef : null} className={'rl' + (i ? ' lk' : '')} style={{ '--c': STAGE_C[p.stage] }}>
               {p.bare ? <span className="rmv">{p.mv}</span>
                 : <><span className="rmv">{p.mvP}</span>{' '}<span className="rmk">{mark}</span>{msp}
                     <span className="rcm">{p.com}</span></>}
@@ -984,9 +1020,15 @@ export function SolCard({ q, onCopy, copied, pref }){
           {full != null && <><div className="rl blank">{' '}</div>
             <div className="rl whole"><span className="rmv">{full}</span></div></>}
         </div>
-        <button type="button" className={'ghost cp' + (copied === 'recon' ? ' done' : '')}
-                onClick={() => onCopy('recon')}>{copied === 'recon' ? 'Copied' : 'Copy recon'}</button>
+        <div className="cpc">
+          <button type="button" className={'ghost cp' + (copied === 'recon' ? ' done' : '')}
+                  onClick={() => onCopy('recon')}>{copied === 'recon' ? 'Copied' : 'Copy recon'}</button>
+          {finAt >= 0 && <button type="button" className={'ghost cp allf' + (all && all.open ? ' on' : '')}
+                                 style={fy != null ? { '--fy': fy + 'px' } : null}
+                                 aria-expanded={!!(all && all.open)} onClick={onAll}>All finish</button>}
+        </div>
       </div>
+      {finAt >= 0 && all && all.open && <AllFinish all={all} onCopy={onCopy} copied={copied}/>}
       {/* the one-line solution and its Copy button (Settings > Display > Solution line) */}
       {pref.solLine !== false && <div className="sol-lin">
         <code>{full == null ? q.lin.join(' ') : ''}</code>

@@ -8002,12 +8002,43 @@ function run(scramble, opts){
   }finally{ if(o.onFrac){ PR_FN = prOld; PR_B = 0; PR_S = 1; } }
   return out;
 }
+// ========== All finish: every finish of a given length after a solution's DR ==========
+// N, I: the moves before the finish on each side; L: the finish's length.  The state there is
+// a DR (or one move short of one, as after a pseudo DR, when the first move takes it there);
+// every move sequence of L moves inside the DR group that solves it, at most cap of them.
+// Each: its moves (to be played on the normal side), quarter turns, and the whole
+// solution's length once moves cancel.
+function allFinish(scr, N, I, L, cap = 500){
+  const X0 = C.applySeq(C.initState(), C.parseScramble(scr));
+  const st = S.compose(S.invert(C.applySeq(C.initState(), I)), C.applySeq(X0, N));
+  const out = [], seen = new Set();
+  let more = false;
+  const take = (s, pre, len) => {
+    for(let a = 0; a < 3; a++){
+      if(!C.isDR(s, a)) continue;
+      const r = S.solveFinish(S.toDomino(s, a), cap + 1 - out.length, len, len);
+      if(r.len !== len) continue;
+      for(const d of r.sols){
+        const f = pre.concat(S.fromDomino(d, a)), k = f.join(' ');
+        if(seen.has(k)) continue; seen.add(k);
+        if(out.length >= cap){ more = true; break; }
+        out.push({ mv: f, qt: S.qtOf(d) + (pre.length && C.MOVE_AMT[pre[0]] !== 2 ? 1 : 0),
+                   total: reduce(N.concat(f, C.invertSeq(I))).length });
+      }
+    }
+  };
+  if([0, 1, 2].some(a => C.isDR(st, a))) take(st, [], L);
+  else if(L > 0) for(const m of C.MOVES) take(C.applySeq(st, [m]), [m], L - 1);
+  out.sort((x, y) => x.total - y.total || x.qt - y.qt);
+  return { L, list: out, more };
+}
 //{ AX, LIMITS };
 
 
   const G = typeof self!=='undefined' ? self : (typeof window!=='undefined' ? window : null);
   if(G) G.__DRCORE={eoCount:(scr,o)=>eoCount(C.applySeq(C.initState(),C.parseScramble(scr)),o),facelets:t=>C.faceletsOf(C.parseScramble(t)),frOf,FRS,randomScramble,randomState,armPairs,armSwitchOK,sub7Of,SUB7,ARM_RULES,run,fmt,AX,GOALS,WA_GROUPS,verbalise,feFinish,xsRead,XS_FE_TRIGGERS,XS_FE_CLASS,XS_DEF,LIMITS,TRIGGER_LABEL,TRIGGER_DRM,TRIGGER_N,TRIGGER_ROWS,OLD_TRIGGERS,migrateTrg,trgDefault,trgDefaultOld,trgPick,EOFREE,eofreeTail,eomLabel,
     SUBSETS,SUB_EDGES,SUB_DEF,SUB_MAX,subLimit,subCeil,pseudoRoute,zcRead,drKinds,psKinds,prefixKey,spanKeep,fePool,feStill,FX_DEF,buildCDist,zcPool,zcFinish,ZX_DEF,rowFinish,BRK_SL,
+    allFinish,
     // the finish tables the page itself reads the DR rows with (about a second to build)
     warmFinish:()=>{ try{ S.htrFinish(S.toDomino(C.initState(), 0)); }catch(e){} },
     // the qt bounds (about 1.3 s), built apart so the page does not stall twice as long

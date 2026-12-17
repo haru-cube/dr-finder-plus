@@ -22,6 +22,7 @@ export function __drJob(A, op, a, prog){
   if(op === 'warm'){ A.run('', { goals:[a.g], max:{[a.g]:1}, niss:false }); return null; }
   const frac = (b, s) => f => prog(null, b + s * f);
   if(op === 'rowFin') return A.rowFinish(a.x, a.scr, a.g, a);
+  if(op === 'allFin') return A.allFinish(a.scr, a.n, a.i, a.L, a.cap);
   if(op === 'scramble') return A.randomScramble({});
   if(op === 'feFin'){
     // DR-Xs: slice fix and finish for the shortest rows of each family, cached on them;
@@ -660,6 +661,18 @@ export const CSS = `
   .sol{background:var(--sunk);border:1px solid var(--line);border-radius:9px;
     padding:.7rem .85rem .6rem;margin-top:.55rem}
   .sol-top{display:flex;align-items:flex-start;gap:.8rem}
+  /* the copy column: Copy recon at the top, All finish at the height of the finish line */
+  .sol-top{position:relative}
+  .cpc{position:relative;align-self:stretch;display:flex;flex-direction:column;align-items:stretch;min-width:6.8rem}
+  .cpc .allf{position:absolute;right:0;left:0;top:var(--fy,auto);bottom:auto;transform:translateY(-50%)}
+  .cpc .allf.on{border-color:var(--fin,var(--line));color:var(--txt)}
+  .allf-p{margin-top:.7rem;border-top:1px solid var(--line);padding-top:.6rem}
+  .allf-hd{display:flex;align-items:center;justify-content:space-between;gap:.6rem;font-size:.8rem;color:var(--mut);margin-bottom:.35rem}
+  .allf-l{list-style:none;margin:0;padding:0;font-family:var(--mono);font-size:.82rem;max-height:18rem;overflow:auto}
+  .allf-l li{display:flex;justify-content:space-between;gap:1rem;padding:.12rem .3rem;border-radius:5px}
+  .allf-l li.own{background:var(--row)}
+  .allf-l code{white-space:pre-wrap;overflow-wrap:anywhere}
+  .allf-n{color:var(--dim);white-space:nowrap;font-size:.76rem}
   .rc{flex:1;min-width:0;font-family:var(--mono);font-size:.84rem;line-height:1.75}
   .rl{position:relative;padding-left:1.1rem;white-space:pre-wrap;overflow-wrap:anywhere}
   .rl::before{content:"";position:absolute;left:2px;top:.62em;width:7px;height:7px;
@@ -929,7 +942,9 @@ export const CSS = `
     .modal{max-height:calc(100vh - 2rem)}
     /* the copy buttons go under the text, so the recon and the solution keep the full width */
     .sol-top{flex-direction:column;gap:.45rem}
-    .sol-top .cp{align-self:flex-end}
+    .sol-top .cp{align-self:auto}
+    .cpc{flex-direction:row;justify-content:flex-end;gap:.45rem;min-width:0}
+    .cpc .allf{position:static;transform:none}
     .sol-lin{flex-direction:column;align-items:stretch;gap:.45rem}
     .sol-lin .ghost{align-self:flex-end}
   }

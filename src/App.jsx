@@ -362,6 +362,8 @@ export default function DRFinderPlus(){
   const [res,setRes]=useState(null), [raw,setRaw]=useState(null);
   // the scramble the stored results belong to, so a new one can clear them
   const [resScr,setResScr]=useState('');
+  const [allF,setAllF]=useState({});     // All finish lists by card key
+  useEffect(() => { setAllF({}); }, [res, resScr]);
   // the same scramble, spaces aside: the results still belong to the box
   const normScr = t => (t || '').trim().replace(/\s+/g, ' ');
   const sameScr = !!resScr && normScr(resScr) === normScr(scr);
@@ -1290,7 +1292,7 @@ export default function DRFinderPlus(){
                     </div>
                     {sel && <div className="tr-fin">
                       {rr === 'busy' || rr === undefined ? <p className="stat">Finding the optimal\u2026</p>
-                       : rr ? <SolCard pref={prefR} q={rr} onCopy={kd => copyQ('row:' + k, rr, kd)} copied={cpOf('row:' + k)}/>
+                       : rr ? <SolCard pref={prefR} q={rr} onCopy={copyQA('row:' + k, rr)} copied={cpOf('row:' + k)} {...allFOf('row:' + k, rr)}/>
                        : <p className="stat">No finish found</p>}
                     </div>}
                   </Fragment>); })}
@@ -1498,6 +1500,31 @@ export default function DRFinderPlus(){
     setCpKey(k2); setTimeout(() => setCpKey(k => k === k2 ? null : k), 1500);
   };
   const cpOf = key => cpKey && cpKey.startsWith(key + '|') ? cpKey.slice(key.length + 1) : null;
+  // ---- All finish: every finish of the same length after a card's DR, listed under the card
+  // (by the card's key; cleared with each new search).  A move text's normal and inverse moves
+  // (every bracketed group is the inverse).
+  const sidesAll = t => { const n = [], i = []; String(t || '').replace(/\(([^()]*)\)|([^()]+)/g, (m, a, b) => {
+      const tk = (a != null ? a : b).split(/[\s,]+/).filter(x => x && x !== '.'); (a != null ? i : n).push(...tk); return m; });
+    return [n, i]; };
+  const allFOf = (key, q) => {
+    if(!q || q.noFin || q.brkRows || !q.lines || !A || !A.allFinish) return {};
+    const [fn, fi] = sidesAll(q.finText || (q.fin || []).join(' ')), L = fn.length + fi.length;
+    if(!L) return {};
+    const inv = !fn.length, own = inv ? '(' + fi.join(' ') + ')' : !fi.length ? fn.join(' ') : null;
+    const N = [], I = []; for(const r of q.lines){ const [n, i] = sidesAll(r[0]); N.push(...n); I.push(...i); }
+    const cur = allF[key];
+    return { all: cur, onAll: () => {
+      if(cur){ setAllF(o => ({ ...o, [key]: { ...cur, open: !cur.open } })); return; }
+      setAllF(o => ({ ...o, [key]: { open: true, res: 'busy', inv, own } }));
+      callEngine('allFin', { scr: resScr, n: N, i: I, L, cap: 500 })
+        .then(r => setAllF(o => o[key] ? ({ ...o, [key]: { ...o[key], res: r || null } }) : o))
+        .catch(() => setAllF(o => { const n = { ...o }; delete n[key]; return n; }));
+    } };
+  };
+  // the copy keys also carry the All finish list's Copy (kind 'allf', with its text)
+  const copyQA = (key, q) => (kind, txt) => {
+    if(kind !== 'allf') return copyQ(key, q, kind);
+    copyText(txt); const k2 = key + '|allf'; setCpKey(k2); setTimeout(() => setCpKey(k => k === k2 ? null : k), 1500); };
   // one route's best solutions: the first one shown, the rest of the best and the +1
   // ones behind folds
   // the Finish limit (0: no limit), one for every DR family: longer solutions stay out of
@@ -1511,19 +1538,19 @@ export default function DRFinderPlus(){
       <div className="rcard-hd"><h2>{nmT(name)}</h2>
         <span className="best"><b>{g.best}</b> moves</span></div>
       {stale && <p className="stat">Settings changed since the search.</p>}
-      <SolCard pref={prefR} q={g.opt[0]} onCopy={k => copyQ(id + ':0', g.opt[0], k)} copied={cpOf(id + ':0')}/>
+      <SolCard pref={prefR} q={g.opt[0]} onCopy={copyQA(id + ':0', g.opt[0])} copied={cpOf(id + ':0')} {...allFOf(id + ':0', g.opt[0])}/>
       {pref.others !== false && g.opt.length > 1 && (
         <button type="button" className="fold" onClick={() => setOpenOpt({ ...openOpt, [id]: !openOpt[id] })}>
           <Car open={openOpt[id]}/>
           +{g.opt.length - 1} at {g.best}</button>)}
       {pref.others !== false && openOpt[id] && g.opt.slice(1).map((q, i) => (
-        <SolCard pref={prefR} key={i} q={q} onCopy={k => copyQ(id + ':o' + i, q, k)} copied={cpOf(id + ':o' + i)}/>))}
+        <SolCard pref={prefR} key={i} q={q} onCopy={copyQA(id + ':o' + i, q)} copied={cpOf(id + ':o' + i)} {...allFOf(id + ':o' + i, q)}/>))}
       {pref.others !== false && g.plus.length > 0 && (
         <button type="button" className="fold" onClick={() => setOpenPlus({ ...openPlus, [id]: !openPlus[id] })}>
           <Car open={openPlus[id]}/>
           {g.plus.length} at {g.best + 1}</button>)}
       {pref.others !== false && openPlus[id] && g.plus.map((q, i) => (
-        <SolCard pref={prefR} key={i} q={q} onCopy={k => copyQ(id + ':p' + i, q, k)} copied={cpOf(id + ':p' + i)}/>))}
+        <SolCard pref={prefR} key={i} q={q} onCopy={copyQA(id + ':p' + i, q)} copied={cpOf(id + ':p' + i)} {...allFOf(id + ':p' + i, q)}/>))}
     </section>
   ); };
   // the EO details dialog edits the EO of the family it was opened from
@@ -1909,7 +1936,7 @@ export default function DRFinderPlus(){
                 <div className="rcard-hd"><h2>{nmT(nm)}</h2>
                   <span className="best"><b>{q.total}</b> moves</span></div>
                 {psStale && staleNote && <p className="stat">Settings changed since the search.</p>}
-                <SolCard pref={prefR} q={q} onCopy={k => copyQ('ps' + l, q, k)} copied={cpOf('ps' + l)}/>
+                <SolCard pref={prefR} q={q} onCopy={copyQA('ps' + l, q)} copied={cpOf('ps' + l)} {...allFOf('ps' + l, q)}/>
               </section>
             : <Empty key={l} name={nm} msg={!(res && res.pseudo) ? (busy ? 'Searching\u2026' : 'Not searched')
                                           : q ? overMsg(capOf('ps')) : 'No solution'}/>; })}
