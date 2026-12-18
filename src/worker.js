@@ -404,6 +404,8 @@ export const CSS = `
   /* top: title, then the scramble with its Search button and progress */
   .top{display:flex;align-items:center;gap:.9rem;margin-bottom:.9rem}
   .top h1{font-size:1.75rem;font-weight:700;margin:0;letter-spacing:-.015em;line-height:1.15}
+  .top h1 .ver{font-size:.78rem;font-weight:500;color:var(--dim);letter-spacing:0;margin-left:.35rem;font-family:var(--mono)}
+  .pref-ver{margin-top:1rem;text-align:right}
   .top p{margin:0;color:var(--mut);font-size:.85rem}
   .scr{margin-bottom:1.3rem}
   .scr-box{position:relative;display:flex;align-items:stretch;background:var(--sunk);

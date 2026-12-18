@@ -3,6 +3,9 @@ import { useState, useMemo, useEffect, useRef, Fragment } from "react";
 import { AX, CAP, CSS, LABEL, STOPPED, __scrQ, callEngine, engineWarm, laneOf, scrFill, scrMake, scrQSave, stopEngine } from "./worker.js";
 import { Branch, BrkOpts, CUBE_COL, Car, CellRange, Check, CountSwitch, CubeNet, DRM_DEF, DrmHd, EO_AX_ROWS, LazyFold, GearIcon, GroupRows, HELP_CFG, Help, LIM_PLUS, NAMES, NAME_OPTS, NissBox, NumIn, Opener, PREF_DEF, PREF_KEYS, PREF_PAGES, PREF_VER, PSec, RECON_SAMPLES, RZP_DEF, ReconPreview, Route, RzpStage, STAGE_C, Seg, Slider, SolCard, Stage, Switch, TRG_DEF_SET, TrgRows, coRead, copyText, drLabel, drmConv, drmKeyOf, drmMap, drmOwnN, drmT, drmTop, eoLabel, famLabel, fixDrm, fixTrg, fxNarrower, nMoves, nissSum, nmT, qtNarrower, reconSample, reconText, sepOf, useRzp } from "./controls.jsx";
 import { set__NAMES, set__HELP_CFG, set__LIM_PLUS } from "./controls.jsx";
+// the version shown by the title (and in package.json): raise it with each release
+export const APP_VER = '1.1.0';
+
 export default function DRFinderPlus(){
   const A = typeof window!=='undefined' ? window.__DRCORE : null;
   const TRG    = A ? A.TRIGGER_LABEL : [];
@@ -572,7 +575,7 @@ export default function DRFinderPlus(){
   const [fileMsg,setFileMsg]=useState(null);     // [ok, text]
   const fileRef = useRef(null);
   const fileSave = () => {
-    const o = { app: FILE_APP, ver: 1, saved: new Date().toISOString() };
+    const o = { app: FILE_APP, ver: 1, appVer: APP_VER, saved: new Date().toISOString() };
     if(fileInc.search) o.search = snapNow();
     if(fileInc.presets) o.presets = presets;
     if(fileInc.pref) o.settings = pref;
@@ -1604,7 +1607,7 @@ export default function DRFinderPlus(){
       <div className="shell">
 
       <header className="top">
-        <h1>DR finder Plus</h1>
+        <h1>DR finder Plus <span className="ver">ver. {APP_VER}</span></h1>
         <button type="button" className="top-set" onClick={()=>{ setPrefPage(null); setOpenPref(true); }} aria-label="Settings" title="Settings">
           <GearIcon/>
         </button>
@@ -1978,6 +1981,7 @@ export default function DRFinderPlus(){
                   <span className="pg-n">{k}</span><span className="pg-d">{nmT(d)}</span><span className="pg-c" aria-hidden="true">&rsaquo;</span></button>))}
             </div>)}
             {prefPage == null && fileSec()}
+            {prefPage == null && <p className="note pref-ver">DR finder Plus ver. {APP_VER}</p>}
             {prefPage === 'Names' && (<>
             <PSec title="Families">
               <div className="prow col"><span>DR-Xs</span>
