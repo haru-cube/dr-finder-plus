@@ -32,6 +32,10 @@ jobs:
           # a new ?v= each build, so browsers load the new app.js
           v=$(md5sum app.js | cut -c1-8)
           sed "s/app\.js?v=[a-z0-9]*/app.js?v=$v/" index.html > _site/index.html
+          # the installable app: manifest, icons, and the service worker with this build's version
+          cp manifest.webmanifest _site/
+          cp -r icons _site/icons
+          sed -e "s/^const VERSION = .*/const VERSION = '$v';/" -e "s/^const APP = .*/const APP = 'app.js?v=$v';/" sw.js > _site/sw.js
       - if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v3
         with:

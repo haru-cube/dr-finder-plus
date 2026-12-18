@@ -21,6 +21,11 @@ U2 R2 B2 // finish 21
 
 3. All results lists every state found. Click a row to compute the optimal finish from it. The move search shows the rows that contain the moves in a row exactly as typed (R U F does not match R U F'): without ( ) on either side, in ( ) on the inverse side only. You can sort the list (moves, axis, side, HTR subset) and filter it by moves, by move count, by HTR subset (with or without the bad-edge count), by the kind of EO it starts from, and by RZP. Copy CSV / Download CSV export the rows shown.
 4. Copy recon copies the step lines; Copy solution copies the one-line solution.
+5. All finish, next to the finish line of a solution, lists every finish of the same length after its DR.
+
+### Install as an app
+
+The page is a PWA (an installable web app). In Chrome or Edge on a computer, use the install button at the right of the address bar; on Android, the browser menu > Install app (or Add to Home screen); on iPhone or iPad, Safari's Share > Add to Home Screen. It then opens in its own window with an icon, and it works offline once it has been opened online. A new version is picked up the next time it is opened online.
 
 ## Routes
 
