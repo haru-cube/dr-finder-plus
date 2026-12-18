@@ -22,7 +22,7 @@ export function __drJob(A, op, a, prog){
   if(op === 'warm'){ A.run('', { goals:[a.g], max:{[a.g]:1}, niss:false }); return null; }
   const frac = (b, s) => f => prog(null, b + s * f);
   if(op === 'rowFin') return A.rowFinish(a.x, a.scr, a.g, a);
-  if(op === 'allFin') return A.allFinish(a.scr, a.n, a.i, a.L, a.cap);
+  if(op === 'allFin') return A.allFinish(a.scr, a.n, a.i, a.L, a.cap, a.kp, a.side);
   if(op === 'scramble') return A.randomScramble({});
   if(op === 'feFin'){
     // DR-Xs: slice fix and finish for the shortest rows of each family, cached on them;

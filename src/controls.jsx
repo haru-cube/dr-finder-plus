@@ -967,23 +967,23 @@ export function CubeNet({ fl, col }){
         </g>); })}
     </svg>);
 }
-// The All finish list under a card: every finish of the same length after its DR (all.res
-// from the engine's allFinish), each written on the side the card's finish is on, with the
-// solution's length and its quarter turns; the card's own finish is marked.
+// The All finish list under a card: every finish of the same length from its DR-type step
+// that gives the shortest solution (all.res from the engine's allFinish), each written on the
+// side the card's finish is on, with its quarter turns; the card's own finish is marked.
 function AllFinish({ all, onCopy, copied }){
   const r = all.res;
   if(r === 'busy') return <div className="allf-p"><p className="stat">Finding every finish…</p></div>;
-  if(!r || !r.list.length) return <div className="allf-p"><p className="stat">No finish of {r ? r.L : '?'} moves in the DR group.</p></div>;
+  if(!r || !r.list.length) return <div className="allf-p"><p className="stat">No finish of {r ? r.L : '?'} moves from the {all.from || 'DR'}.</p></div>;
   const txt = x => all.inv ? '(' + invSeq(x.mv).join(' ') + ')' : x.mv.join(' ');
   return (
     <div className="allf-p">
-      <div className="allf-hd"><span>{r.list.length}{r.more ? '+' : ''} finish{r.list.length === 1 ? '' : 'es'} of {r.L} moves{r.more ? ' (the first ' + r.list.length + ')' : ''}</span>
+      <div className="allf-hd"><span>{r.list.length}{r.more ? '+' : ''} finish{r.list.length === 1 ? '' : 'es'} of {r.L} moves from the {all.from || 'DR'}, {r.best} moves in all{r.more ? ' (of the first 500 found)' : ''}</span>
         <button type="button" className={'ghost' + (copied === 'allf' ? ' done' : '')}
                 onClick={() => onCopy('allf', r.list.map(txt).join('\n'))}>{copied === 'allf' ? 'Copied' : 'Copy'}</button></div>
       <ol className="allf-l">
         {r.list.map((x, i) => { const t = txt(x);
-          return (<li key={i} className={t === all.own ? 'own' : ''}><code>{t}</code>
-            <span className="allf-n">{x.total} moves, {x.qt} qt</span></li>); })}
+          return (<li key={i} className={all.key && all.key(x.mv) === all.ownF ? 'own' : ''}><code>{t}</code>
+            <span className="allf-n">{x.qt} qt</span></li>); })}
       </ol>
     </div>);
 }

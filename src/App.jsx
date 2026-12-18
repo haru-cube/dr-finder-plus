@@ -1,7 +1,7 @@
 // DR finder Plus — the page
 import { useState, useMemo, useEffect, useRef, Fragment } from "react";
 import { AX, CAP, CSS, LABEL, STOPPED, __scrQ, callEngine, engineWarm, laneOf, scrFill, scrMake, scrQSave, stopEngine } from "./worker.js";
-import { Branch, BrkOpts, CUBE_COL, Car, CellRange, Check, CountSwitch, CubeNet, DRM_DEF, DrmHd, EO_AX_ROWS, LazyFold, GearIcon, GroupRows, HELP_CFG, Help, LIM_PLUS, NAMES, NAME_OPTS, NissBox, NumIn, Opener, PREF_DEF, PREF_KEYS, PREF_PAGES, PREF_VER, PSec, RECON_SAMPLES, RZP_DEF, ReconPreview, Route, RzpStage, STAGE_C, Seg, Slider, SolCard, Stage, Switch, TRG_DEF_SET, TrgRows, coRead, copyText, drLabel, drmConv, drmKeyOf, drmMap, drmOwnN, drmT, drmTop, eoLabel, famLabel, fixDrm, fixTrg, fxNarrower, nMoves, nissSum, nmT, qtNarrower, reconSample, reconText, sepOf, useRzp } from "./controls.jsx";
+import { Branch, BrkOpts, CUBE_COL, Car, CellRange, Check, CountSwitch, CubeNet, DRM_DEF, DrmHd, EO_AX_ROWS, LazyFold, GearIcon, GroupRows, HELP_CFG, Help, LIM_PLUS, NAMES, NAME_OPTS, NissBox, NumIn, Opener, PREF_DEF, PREF_KEYS, PREF_PAGES, PREF_VER, PSec, RECON_SAMPLES, RZP_DEF, ReconPreview, Route, RzpStage, STAGE_C, Seg, Slider, SolCard, Stage, Switch, TRG_DEF_SET, TrgRows, coRead, copyText, drLabel, drmConv, drmKeyOf, drmMap, drmOwnN, drmT, drmTop, eoLabel, famLabel, fixDrm, fixTrg, fxNarrower, nMoves, nissSum, nmT, qtNarrower, reconSample, reconText, sepOf, stageOf, useRzp } from "./controls.jsx";
 import { set__NAMES, set__HELP_CFG, set__LIM_PLUS } from "./controls.jsx";
 // the version shown by the title (and in package.json): raised only for a large change, not for
 // small changes such as a default or a new Settings option
@@ -1507,20 +1507,38 @@ export default function DRFinderPlus(){
   // ---- All finish: every finish of the same length after a card's DR, listed under the card
   // (by the card's key; cleared with each new search).  A move text's normal and inverse moves
   // (every bracketed group is the inverse).
+  // one key for move lists equal up to the order of moves on the same axis (as the engine's)
+  const AXF = { U: 0, D: 0, R: 1, L: 1, F: 2, B: 2 };
+  const mvKey = f => { const r = []; let run = [];
+    for(const m of f){ if(run.length && AXF[m[0]] !== AXF[run[0][0]]){ r.push(...run.sort()); run = []; } run.push(m); }
+    r.push(...run.sort()); return r.join(' '); };
+  const C_inv = a => a.slice().reverse().map(m => m.endsWith("'") ? m[0] : m.endsWith('2') ? m : m + "'");
   const sidesAll = t => { const n = [], i = []; String(t || '').replace(/\(([^()]*)\)|([^()]+)/g, (m, a, b) => {
       const tk = (a != null ? a : b).split(/[\s,]+/).filter(x => x && x !== '.'); (a != null ? i : n).push(...tk); return m; });
     return [n, i]; };
   const allFOf = (key, q) => {
     if(!q || q.noFin || q.brkRows || !q.lines || !A || !A.allFinish) return {};
-    const [fn, fi] = sidesAll(q.finText || (q.fin || []).join(' ')), L = fn.length + fi.length;
+    // from the DR-type step (DR, DR-Xs, pseudo DR, DR-0cXe ...): the first line of the DR stage;
+    // everything after it (slice fix, layer turns ..., then HTR and finish) is the finish counted
+    const dt = q.lines.findIndex(r => stageOf(r[1]) === 'dr');
+    if(dt < 0) return {};
+    const N = [], I = [], Tn = [], Ti = [];
+    q.lines.forEach((r, j) => { const [n, i] = sidesAll(r[0]); if(j <= dt){ N.push(...n); I.push(...i); } else { Tn.push(...n); Ti.push(...i); } });
+    const way = Tn.length + Ti.length;                     // the shown way from the DR-type state into the DR
+    const side = Ti.length && !Tn.length ? 'i' : 'n';      // the side that way is on (the search's side)
+    const [fn, fi] = sidesAll(q.finText || (q.fin || []).join(' '));
+    Tn.push(...fn); Ti.push(...fi);
+    const L = Tn.length + Ti.length;
     if(!L) return {};
-    const inv = !fn.length, own = inv ? '(' + fi.join(' ') + ')' : !fi.length ? fn.join(' ') : null;
-    const N = [], I = []; for(const r of q.lines){ const [n, i] = sidesAll(r[0]); N.push(...n); I.push(...i); }
+    // the shown finish played on the normal side; the list is written on the inverse side when
+    // the card's is all there
+    // the list is written on the side of the way into the DR (with no way: the finish's side)
+    const inv = way ? side === 'i' : !Tn.length, ownF = mvKey(Tn.concat(C_inv(Ti))), from = q.lines[dt][1];
     const cur = allF[key];
     return { all: cur, onAll: () => {
       if(cur){ setAllF(o => ({ ...o, [key]: { ...cur, open: !cur.open } })); return; }
-      setAllF(o => ({ ...o, [key]: { open: true, res: 'busy', inv, own } }));
-      callEngine('allFin', { scr: resScr, n: N, i: I, L, cap: 500 })
+      setAllF(o => ({ ...o, [key]: { open: true, res: 'busy', inv, ownF, from, key: mvKey } }));
+      callEngine('allFin', { scr: resScr, n: N, i: I, L, cap: 500, kp: way + 2, side })
         .then(r => setAllF(o => o[key] ? ({ ...o, [key]: { ...o[key], res: r || null } }) : o))
         .catch(() => setAllF(o => { const n = { ...o }; delete n[key]; return n; }));
     } };

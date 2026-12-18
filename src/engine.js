@@ -8002,35 +8002,98 @@ function run(scramble, opts){
   }finally{ if(o.onFrac){ PR_FN = prOld; PR_B = 0; PR_S = 1; } }
   return out;
 }
-// ========== All finish: every finish of a given length after a solution's DR ==========
-// N, I: the moves before the finish on each side; L: the finish's length.  The state there is
-// a DR (or one move short of one, as after a pseudo DR, when the first move takes it there);
-// every move sequence of L moves inside the DR group that solves it, at most cap of them.
-// Each: its moves (to be played on the normal side), quarter turns, and the whole
-// solution's length once moves cancel.
-function allFinish(scr, N, I, L, cap = 500){
-  const X0 = C.applySeq(C.initState(), C.parseScramble(scr));
-  const st = S.compose(S.invert(C.applySeq(C.initState(), I)), C.applySeq(X0, N));
-  const out = [], seen = new Set();
+// ========== All finish: every finish of a given length from a solution's DR-type state ==========
+// N, I: the moves up to the DR-type step (DR, DR-Xs, pseudo DR, DR-0cXe, ...) on each side;
+// L: the length of everything after it (slice fix, layer turns, HTR, finish).  Every move
+// sequence of L moves that solves the state, made of a way into the DR (any moves, at most Kp;
+// none when the state is already a DR) and then moves inside the DR group
+// only, at most cap of them.  Sequences that only differ in the order of two moves on the
+// same axis count once.  Each: its moves (to be played on the normal side), quarter turns,
+// and the whole solution's length once moves cancel; only those of the shortest solution are
+// kept.  side 'i': the way into the DR is on the inverse side, so the search is on the inverse
+// (a finish G there is the normal-side finish G' read backwards: N + G' + I').
+// corners and slice edges' distance to a DR on axis d with any moves (built once per axis)
+const CC_TAB = {}, FORD = { U: 0, D: 1, R: 2, L: 3, F: 4, B: 5 };
+function coCombTable(d){
+  if(CC_TAB[d]) return CC_TAB[d];
+  const N = 2187 * 495, tab = new Uint8Array(N).fill(255), co = S.coMoveTable(d), cb = S.cbMoveTable();
+  const cot = C.MOVES.map(m => co[m]), cbt = C.MOVES.map(m => cb[m]);
+  const start = S.coCoord(C.initState(), d) * 495 + S.combCoord(C.initState(), d);
+  const q = new Int32Array(N); let head = 0, tail = 0; q[tail++] = start; tab[start] = 0;
+  while(head < tail){ const x = q[head++], c = (x / 495) | 0, b = x % 495, nd = tab[x] + 1;
+    for(let k = 0; k < cot.length; k++){ const y = cot[k][c] * 495 + cbt[k][b]; if(tab[y] === 255){ tab[y] = nd; q[tail++] = y; } } }
+  return CC_TAB[d] = tab;
+}
+// the EO coordinate (S.eoCoord) of axis x after each move, by move (as in S.eoTable)
+const EO_MT = {};
+function eoMoveTab(x){
+  if(EO_MT[x]) return EO_MT[x];
+  return EO_MT[x] = C.MOVES.map(m => { const t = new Int16Array(2048), src = C.EPERM[m], fl = C.EFLIP[m][x];
+    for(let i = 0; i < 2048; i++){ const v = new Uint8Array(12); let par = 0;
+      for(let p = 0; p < 11; p++){ v[p] = (i >> p) & 1; par ^= v[p]; } v[11] = par;
+      let r = 0; for(let p = 0; p < 11; p++) r |= ((v[src[p]] ^ fl[p]) << p);
+      t[i] = r; }
+    return t; });
+}
+function allFinish(scr, N, I, L, cap = 500, Kp = 0, side = 'n'){
+  const sq = C.parseScramble(scr), inv = side === 'i';
+  const X0 = C.applySeq(C.initState(), inv ? C.invertSeq(sq) : sq);
+  const A1 = inv ? I : N, B1 = inv ? N : I;
+  const st = S.compose(S.invert(C.applySeq(C.initState(), B1)), C.applySeq(X0, A1));
+  const out = [], seen = new Set(), I1 = C.invertSeq(I);
   let more = false;
-  const take = (s, pre, len) => {
-    for(let a = 0; a < 3; a++){
-      if(!C.isDR(s, a)) continue;
-      const r = S.solveFinish(S.toDomino(s, a), cap + 1 - out.length, len, len);
-      if(r.len !== len) continue;
-      for(const d of r.sols){
-        const f = pre.concat(S.fromDomino(d, a)), k = f.join(' ');
-        if(seen.has(k)) continue; seen.add(k);
-        if(out.length >= cap){ more = true; break; }
-        out.push({ mv: f, qt: S.qtOf(d) + (pre.length && C.MOVE_AMT[pre[0]] !== 2 ? 1 : 0),
-                   total: reduce(N.concat(f, C.invertSeq(I))).length });
-      }
+  // one key for sequences equal up to the order of same-axis moves; null when two moves of
+  // the same face meet (not a shortest way to write it)
+  const key = f => {
+    for(let i = 1; i < f.length; i++) if(C.MOVE_FACE[f[i]] === C.MOVE_FACE[f[i - 1]]) return null;
+    const r = []; let run = [];
+    for(const m of f){ if(run.length && C.MOVE_AXIS[m] !== C.MOVE_AXIS[run[0]]){ r.push(...run.sort()); run = []; } run.push(m); }
+    r.push(...run.sort()); return r.join(' ');
+  };
+  const qt = f => f.filter(m => C.MOVE_AMT[m] !== 2).length;
+  // finishes inside the DR group on axis a, after the way in (pre)
+  const fin = (s, a, pre) => {
+    const len = L - pre.length; if(len < 0 || more) return;
+    const r = S.solveFinish(S.toDomino(s, a), cap * 4, len, len);
+    if(r.len !== len) return;
+    for(const d of r.sols){
+      const f = pre.concat(S.fromDomino(d, a)), k = key(f);
+      if(k == null || seen.has(k)) continue; seen.add(k);
+      if(out.length >= cap){ more = true; return; }
+      const fn = inv ? C.invertSeq(f) : f;
+      out.push({ mv: fn, qt: qt(f), total: reduce(N.concat(fn, I1)).length });
     }
   };
-  if([0, 1, 2].some(a => C.isDR(st, a))) take(st, [], L);
-  else if(L > 0) for(const m of C.MOVES) take(C.applySeq(st, [m]), [m], L - 1);
-  out.sort((x, y) => x.total - y.total || x.qt - y.qt);
-  return { L, list: out, more };
+  const drAx = [0, 1, 2].filter(a => C.isDR(st, a));
+  if(drAx.length) for(const a of drAx) fin(st, a, []);
+  else {
+    // the way in: any moves; a lower bound of the moves to a DR on axis a is the larger of
+    // the corners and slice edges' distance and the EO distances on the other two axes
+    const K = Math.min(L, Kp), NM = C.MOVES.length;
+    for(let a = 0; a < 3; a++){
+      // on coordinates (corners, slice edges, EO on the other two axes), by move tables
+      const cc = coCombTable(a), [e1, e2] = [0, 1, 2].filter(x => x !== a);
+      const t1 = S.eoTable(e1), t2 = S.eoTable(e2), m1 = eoMoveTab(e1), m2 = eoMoveTab(e2);
+      const cot = C.MOVES.map(m => S.coMoveTable(a)[m]), cbt = C.MOVES.map(m => S.cbMoveTable()[m]);
+      const fc = C.MOVES.map(m => C.MOVE_FACE[m]);
+      const pre = [];
+      const dfs = (co, cb, x1, x2, lf) => {
+        if(more) return;
+        const d = cc[co * 495 + cb];
+        if(d === 0 && x1 === 0 && x2 === 0){                              // the first DR on the way
+          const s = C.applySeq(st, pre); if(C.isDR(s, a)) fin(s, a, pre.slice()); return; }
+        if(pre.length + Math.max(d, t1[x1], t2[x2]) > K) return;
+        // no two moves of one face in a row, and two moves on one axis in one order only
+        for(let k = 0; k < NM; k++){ const f = fc[k];
+          if(f === lf || (lf && C.FACE_AXIS[f] === C.FACE_AXIS[lf] && FORD[f] < FORD[lf])) continue;
+          pre.push(C.MOVES[k]); dfs(cot[k][co], cbt[k][cb], m1[k][x1], m2[k][x2], f); pre.pop(); }
+      };
+      dfs(S.coCoord(st, a), S.combCoord(st, a), S.eoCoord(st, e1), S.eoCoord(st, e2), null);
+    }
+  }
+  const best = Math.min(...out.map(x => x.total));
+  const list = out.filter(x => x.total === best).sort((x, y) => x.qt - y.qt);
+  return { L, list, more, best: list.length ? best : null };
 }
 //{ AX, LIMITS };
 
