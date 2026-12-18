@@ -930,6 +930,8 @@ export const CSS = `
   @media (max-width:560px){
     .wrap{padding:.9rem 1rem 2rem;font-size:13px}
     .top{flex-direction:column;gap:.1rem}
+    /* the version on its own line under the name */
+    .top h1 .ver{display:block;margin:.15rem 0 0}
     /* the scramble on its own line, Search full width below it */
     .scr-box{flex-direction:column}
     .scr-box .go{margin:0 .45rem .45rem;padding:.6rem}
