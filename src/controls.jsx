@@ -172,6 +172,7 @@ export const HELP = {
   zcTrig: ["Prefer DR steps that end in a DR-0cXe trigger (any face, any direction), even when a solution without one is shorter.", "0c2e: R U2 F2 U2 R, R D2 F2 D2 R, R U2 B2 D2 L, R D2 B2 U2 L (and R F2 U2 F2 R ...)\n0c4e: R U2 D2 L, R F2 B2 L\n0c8e: R U2 D2 F2 B2 R, R F2 B2 U2 D2 R"],
   eoDet: ["FB-type EO: set a separate move limit for EOs that end with opposite quarter turns (F B and the like)."],
   qtLim: ['The most quarter turns a finish after the DR may use, by HTR subset: the least the subset needs, that +2, or any. Shared by every DR type.'],
+  drPer: ['The DR step\'s own limit: at most this many moves from the end of the RZP to the DR, on top of the whole solution\'s Max moves. A DR with a long RZP and a short DR step and one with a short RZP and a long DR step are told apart.'],
   niss6: ['NISS EOs whose inverse part solves 6 bad edges (the normal part leaves 6 on the EO axis). Off: these EOs are not used. Only EOs with moves on both sides are affected.', 'F (F R2 B), R F (B U2 F)'],
   niss8: ['NISS EOs whose inverse part solves 8 bad edges (the normal part leaves 8 on the EO axis). Off: these EOs are not used. Only EOs with moves on both sides are affected.', 'F (U2 F B), U F (F U B)'],
   rzp: ['From the end of the EO to the trigger. "whole solution" limits the moves up to the end of the RZP, "per step" only the RZP\'s own moves.'],
@@ -244,6 +245,7 @@ export const HELP_JA = {
   zcTrig: "DR-0cXe のトリガー（どの面・どの向きでも。R U2 D2 L と R F2 B2 L のように、中の半回転は DR 軸でも第3軸でもよい）で終わる DR の解を、トリガーのない解より短くなくても優先します。",
   eoDet: "FB型の EO: 対面のQT（F Bなど）で終わるEOの手数の上限を別に設定できます。",
   qtLim: 'DR の後のフィニッシュで使える QT の上限を HTR subset ごとに決めます。その subset の最少、最少 +2、制限なしから選びます。DR の種類すべてで共通です。',
+  drPer: "DR の段だけの上限です。RZP の終わりから DR までを、この手数以内にします。全体の Max moves とは別に効きます（両方を満たす解だけを使います）。",
   niss6: "inverse 側が 6 本の悪いエッジを揃える NISS EO（normal 側の後に EO 軸の悪いエッジが 6 本残るもの）です。OFF にすると、この EO は使いません。両側に手のある EO だけが対象です。例：F (F R2 B)、R F (B U2 F)",
   niss8: "inverse 側が 8 本の悪いエッジを揃える NISS EO（normal 側の後に EO 軸の悪いエッジが 8 本残るもの）です。OFF にすると、この EO は使いません。両側に手のある EO だけが対象です。例：F (U2 F B)、U F (F U B)",
   rzp: 'EO の終わりからトリガーまで。whole solution は RZP の終わりまでの解全体の手数、per step は RZP だけの手数を制限します。',
@@ -491,7 +493,7 @@ export function Branch({ name, path, tag, on, setOn, sum, open, onOpen, children
 }
 // A move limit as a row of cells, one per move: click or drag to set it, arrow keys step it.
 // The narrow cell at the left is 0.
-export function Slider({ label, value, max: max0, onChange, color, plus, min = 0, show, fixed }){
+export function Slider({ label, value, max: max0, onChange, color, plus, min = 0, show, fixed, cap }){   // cap: a caption shown at the left
   const max = max0 + (fixed ? 0 : LIM_PLUS);
   const ref = useRef(null), drag = useRef(false);
   // the top went down (the +1 setting turned off): bring the value down with it
@@ -508,7 +510,7 @@ export function Slider({ label, value, max: max0, onChange, color, plus, min = 0
     cells.push(<span key={k} className={'c' + (k <= value ? ' f' : '') + (k % 5 === 0 && k < max ? ' k5' : '')}/>);
   return (
     <div style={{ '--c': color }}>
-      <div className="mtr-hd"><span className="mtr-v">{(() => { const t = show ? show(value) : plus ? '+' + value : value; return t === '\u221e' ? <span style={{ fontSize: '1.6em', lineHeight: 0, verticalAlign: '-0.08em' }}>{t}</span> : t; })()}</span></div>
+      <div className="mtr-hd">{cap && <span className="mtr-cap">{cap}</span>}<span className="mtr-v">{(() => { const t = show ? show(value) : plus ? '+' + value : value; return t === '\u221e' ? <span style={{ fontSize: '1.6em', lineHeight: 0, verticalAlign: '-0.08em' }}>{t}</span> : t; })()}</span></div>
       <div ref={ref} className="mtr" role="slider" tabIndex={0} aria-label={label}
            aria-valuemin={min} aria-valuemax={max} aria-valuenow={value}
            aria-valuetext={show ? String(show(value)) : undefined}

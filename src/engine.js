@@ -4696,7 +4696,12 @@ function route(nm, im, drAxis, lim, X0){
   // wrong-axis and EO-free count their RZP on their own switches (the EDH one by default)
   const SW = L.stepW != null ? !!L.stepW : SR, SF = L.stepF != null ? !!L.stepF : SR;
   const rzpFits = (e2, mt, tot, stp, sw = SR) => sw ? mt - e2 <= stp : mt <= tot;
-  const drFits = mt => !SD || total - mt <= L.drS;
+  // L.drPer: the DR step's own limit (the moves after the RZP) on top of the whole solution's;
+  // one number for every route, or { edh, ar, wa, ef } (after the RZP, the AR, the
+  // wrong-axis RZP, the EO-free RZP)
+  const drFits = (mt, k = 'edh') => { if(SD && total - mt > L.drS) return false;
+    const p = L.drPer != null && typeof L.drPer === 'object' ? L.drPer[k] : L.drPer;
+    return p == null || total - mt <= p; };
   const st = stages(nm, im, drAxis, L.triggers, X0, L.waTrg);
   // "NISS EO" allows the EO stage to use both sides;  "NISS RZP" allows the RZP stage to.
   // Turning one off means that stage must live entirely on a single side.
@@ -4790,7 +4795,7 @@ function route(nm, im, drAxis, lim, X0){
           const tn = EOFREE_T_OF.get(tail);
           found = { row: EOFREE[ri], pos, len: pos[0] + pos[1], side, lab, trig: (tn && tn.get(ri)) || EOFREE[ri].t[0] }; }
       }
-    if(found && (SF || found.len <= rzL(L.efRzpDrm, efFull(found.row.rzp), L.efRzp)) && drFits(found.len)){
+    if(found && (SF || found.len <= rzL(L.efRzpDrm, efFull(found.row.rzp), L.efRzp)) && drFits(found.len, 'ef')){
       // The EOM is the EO-XsYd of one of the two axes off the DR axis.  The moves from the
       // EOM to the RZP are that axis's EO moves, which leave its label as it is, so the EOM
       // ends - like an EO - at the last quarter turn on that axis before the RZP, on each
@@ -4882,7 +4887,7 @@ function route(nm, im, drAxis, lim, X0){
       const nm2 = rotateStage(v.nm, drAxis), im2 = rotateStage(v.im, drAxis);
       const ap = [Math.max(ep[0], lq(nm2, drAxis)), Math.max(ep[1], lq(im2, drAxis))], at = ap[0] + ap[1];
       if(!(L.arStep !== false ? at - e2 <= (L.arS ?? 2) : at <= (L.arMax ?? 6))) continue;
-      if(!drFits(at) || !arOK(ep, ap) || !oneSided(ap, [nm2.length, im2.length])) continue;
+      if(!drFits(at, 'ar') || !arOK(ep, ap) || !oneSided(ap, [nm2.length, im2.length])) continue;
       const sA = S.compose(S.invert(C.applySeq(C.initState(), im2.slice(0, ap[1]))), C.applySeq(X0, nm2.slice(0, ap[0])));
       const a = C.arm(sA, drAxis, 3 - drAxis - x);
       if(a.c || a.e || !C.eoSolved(sA, x)) continue;
@@ -4984,7 +4989,7 @@ function route(nm, im, drAxis, lim, X0){
     const v = forAxis(drAxis), c2 = v.st.waNoTrg;
     if(c2){
       const ep = c2.waPos, e2 = ep[0] + ep[1];
-      if(e2 <= L.waEo && drFits(e2) && (L.nissEO || oneSided([0,0], ep)))
+      if(e2 <= L.waEo && drFits(e2, 'wa') && (L.nissEO || oneSided([0,0], ep)))
         return { kind:'wrong-axis EO->DR', eoAxis:drAxis, eo:e2, eoPos:ep,
                  mid:e2, midPos:ep, st:v.st, nm:v.nm, im:v.im, noRzp:true };
     }
@@ -5007,7 +5012,7 @@ function route(nm, im, drAxis, lim, X0){
       const mp = [Math.max(ep[0], c2.wrzpPos[0]), Math.max(ep[1], c2.wrzpPos[1])];
       const mt = mp[0] + mp[1];
       const wc = WA_GROUPS[c2.grp] ? WA_GROUPS[c2.grp].rzp : null;
-      if(e2 <= L.waEo && mt >= e2 && rzpFits(e2, mt, rzL(L.waRzpDrm, wc, L.waRzp), rzL(L.waRzpDrm, wc, L.waRzpS), SW) && drFits(mt)
+      if(e2 <= L.waEo && mt >= e2 && rzpFits(e2, mt, rzL(L.waRzpDrm, wc, L.waRzp), rzL(L.waRzpDrm, wc, L.waRzpS), SW) && drFits(mt, 'wa')
          && (L.nissEO || oneSided([0,0], ep)) && rzpOK(ep, mp) && oneSided(mp, v.end)
          )
         return { kind:'wrong-axis EO->RZP', eoAxis:drAxis, eo:e2, eoPos:ep,

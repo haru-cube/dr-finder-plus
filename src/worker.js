@@ -598,6 +598,7 @@ export const CSS = `
   /* move-count meter: one cell per move */
   .mtr-hd{display:flex;justify-content:flex-end;align-items:baseline;font-size:.78rem;
     color:var(--mut);margin-bottom:.25rem}
+  .mtr-cap{margin-right:auto;color:var(--mut);font-size:.8rem}
   .watrg code{font-family:var(--mono);margin-right:.5em;color:var(--txt)}
   .mtr-v{font-family:var(--mono);font-weight:600;font-size:.9rem;color:var(--c)}
   .mtr{display:flex;gap:2px;height:14px;cursor:pointer;touch-action:none;border-radius:3px}

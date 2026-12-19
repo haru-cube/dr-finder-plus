@@ -1,7 +1,7 @@
 // DR finder Plus — the page
 import { useState, useMemo, useEffect, useRef, Fragment } from "react";
 import { AX, CAP, CSS, LABEL, STOPPED, __scrQ, callEngine, engineWarm, laneOf, scrFill, scrMake, scrQSave, stopEngine } from "./worker.js";
-import { Branch, BrkOpts, CUBE_COL, Car, CellRange, Check, CountSwitch, CubeNet, DRM_DEF, DrmHd, EO_AX_ROWS, LazyFold, GearIcon, GroupRows, HELP_CFG, Help, LIM_PLUS, NAMES, NAME_OPTS, NissBox, NumIn, Opener, PREF_DEF, PREF_KEYS, PREF_PAGES, PREF_VER, PSec, RECON_SAMPLES, RZP_DEF, ReconPreview, Route, RzpStage, STAGE_C, Seg, Slider, SolCard, Stage, Switch, TRG_DEF_SET, TrgRows, coRead, copyText, drLabel, drmConv, drmKeyOf, drmMap, drmOwnN, drmT, drmTop, eoLabel, famLabel, fixDrm, fixTrg, fxNarrower, nMoves, nissSum, nmT, qtNarrower, reconSample, reconText, sepOf, stageOf, useRzp } from "./controls.jsx";
+import { BRK_OPTS, Branch, BrkOpts, CUBE_COL, Car, CellRange, Check, CountSwitch, CubeNet, DRM_DEF, DrmHd, EO_AX_ROWS, LazyFold, GearIcon, GroupRows, HELP_CFG, Help, LIM_PLUS, NAMES, NAME_OPTS, NissBox, NumIn, Opener, PREF_DEF, PREF_KEYS, PREF_PAGES, PREF_VER, PSec, RECON_SAMPLES, RZP_DEF, ReconPreview, Route, RzpStage, STAGE_C, Seg, Slider, SolCard, Stage, Switch, TRG_DEF_SET, TrgRows, coRead, copyText, drLabel, drmConv, drmKeyOf, drmMap, drmOwnN, drmT, drmTop, eoLabel, famLabel, fixDrm, fixTrg, fxNarrower, nMoves, nissSum, nmT, qtNarrower, reconSample, reconText, sepOf, stageOf, useRzp } from "./controls.jsx";
 import { set__NAMES, set__HELP_CFG, set__LIM_PLUS } from "./controls.jsx";
 // the version shown by the title (and in package.json): raised only for a large change, not for
 // small changes such as a default or a new Settings option
@@ -74,6 +74,12 @@ export default function DRFinderPlus(){
   const brkE = brkOn && (brkT.h1 || brkT.ax || brkT.h2) ? brkT : null;
   // DRs read from one RZP (the same first steps): only those up to that RZP's shortest + span
   const [spanOn,setSpanOn]=useState(false), [span,setSpan]=useState(1), [openSpan,setOpenSpan]=useState(false);
+  // the DR step's own limit, on top of the whole solution's: at most drPer moves after the RZP
+  // (the same for every route, or one each after the RZP, the AR, the wrong-axis RZP, the EO-free RZP)
+  const DRPER_DEF = { edh: 7, ar: 7, wa: 7, ef: 7 };
+  const [drPerOn,setDrPerOn]=useState(false), [drPer,setDrPer]=useState(7);
+  const [drPerSame,setDrPerSame]=useState(true), [drPerR,setDrPerR]=useState(DRPER_DEF);
+  const drPerV = drPerOn ? (drPerSame ? drPer : { ...drPerR }) : null;
   const [openDrD,setOpenDrD]=useState(false);   // the DR stage's details: DR-breaking, one RZP
   const spanE = spanOn ? span : null;
   // the same for DR-Xs (one RZP-Xs), pseudo DR and DR-0cXe (one RZP)
@@ -386,7 +392,7 @@ export default function DRFinderPlus(){
 
   const subLimE = subOn ? subLim : null;
   const resetAll = () => {
-    setBrkOn(false); setBrkT(BRK_DEF); setSpanOn(false); setSpan(1); setFspan(FSPAN_DEF);
+    setBrkOn(false); setBrkT(BRK_DEF); setSpanOn(false); setSpan(1); setDrPerOn(false); setDrPer(7); setDrPerSame(true); setDrPerR(DRPER_DEF); setFspan(FSPAN_DEF);
     setXsSeoNiss(true); setXsRzpNiss(false); setXsRzpOn(true); setWaRzpOn(true); setXsDrStep(false); setXsDrS({ fe1s:6, fe2s:3, fe3s:3 });
     setXsOnR(true); setXsSeo(1); setXsRzpStep(true); setXsRzp(2); setXsRzpS(1); setXsTrg(null); setXsFeTrg(null);
     setXsFixMode('plus'); setXsFixLen(7); setXsFixPlus(1); setXsFixSep(true);
@@ -414,7 +420,7 @@ export default function DRFinderPlus(){
     nissEO:[nissEO,setNissEO], niss68:[niss68,setNiss68], rzpBefore:[rzpBefore,setRzpBefore], rzpDuring:[rzpDuring,setRzpDuring], trg:[trg,setTrg],
     rzpBy:[rzpBy,setRzpBy], rzpByLen:[rzpByLen,setRzpByLen], rzpByN:[rzpByN,setRzpByN],
     armSw:[armSw,setArmSw], armMode:[armMode,setArmMode], armPct:[armPct,setArmPct], armThr:[armThr,setArmThr], armForce:[armForce,v=>setArmForce(v && typeof v === 'object' ? v : {})],
-    subOn:[subOn,setSubOn], brkOn:[brkOn,setBrkOn], brkT:[brkT,setBrkT], spanOn:[spanOn,setSpanOn], span:[span,setSpan],
+    subOn:[subOn,setSubOn], brkOn:[brkOn,setBrkOn], brkT:[brkT,setBrkT], spanOn:[spanOn,setSpanOn], span:[span,setSpan], drPerOn:[drPerOn,setDrPerOn], drPer:[drPer,setDrPer], drPerSame:[drPerSame,setDrPerSame], drPerR:[drPerR,v=>setDrPerR({ ...DRPER_DEF, ...(v || {}) })],
     fspan:[fspan,setFspan], qtSubF:[qtSubF,setQtSubAll], qtModeF:[qtModeF,v=>setQtModeF(v && typeof v === 'object' ? { xs:'after', ps:'after', zc:'after', ...v } : { xs:'after', ps:'after', zc:'after' })], useRZP:[useRZP,setUseRZP], stepR:[stepR,setStepR],
     psEo0:[psEo0,setPsEo0], psNiss0:[psNiss0,setPsNiss0], psFixMode:[psFixMode,setPsFixMode], psFixLen:[psFixLen,setPsFixLen], psFixPlus:[psFixPlus,setPsFixPlus], psAfter:[psAfter,setPsAfter], zcOnR:[zcOnR,setZcOnR], zcEoOn:[zcEoOn,setZcEoOn],
     zcShOn:[zcShOn,setZcShOn], zcSh:[zcSh,setZcSh], zcShNiss:[zcShNiss,setZcShNiss], zcDrMode:[zcDrMode,setZcDrMode],
@@ -455,7 +461,7 @@ export default function DRFinderPlus(){
   const defSnap = () => ({
     eoMax: 4, rzpMax: 5, drMax: 11, waEo: 1, waRzp: 3, nissEO: true, niss68: N68(), rzpBefore: true, rzpDuring: false, trg: TRG_DEF(),
     rzpBy: 'all', rzpByLen: 3, rzpByN: 50, armSw: false, armMode: 'sub7', armPct: 30, armThr: {}, armForce: {},
-    subOn: true, brkOn: false, brkT: BRK_DEF, spanOn: false, span: 1, fspan: FSPAN_DEF, qtSubF: QT_ALL_DEF(),
+    subOn: true, brkOn: false, brkT: BRK_DEF, spanOn: false, span: 1, drPerOn: false, drPer: 7, drPerSame: true, drPerR: { edh: 7, ar: 7, wa: 7, ef: 7 }, fspan: FSPAN_DEF, qtSubF: QT_ALL_DEF(),
     qtModeF: { xs: 'after', ps: 'after', zc: 'after' }, useRZP: true, stepR: true,
     psEo0: 1, psNiss0: false, psFixMode: 'plus', psFixLen: 8, psFixPlus: 4, psAfter: 7, zcOnR: true, zcEoOn: true, zcShOn: true, zcSh: 1, zcShNiss: false, zcDrMode: 'plus',
     zcDrLen: 6, zcDrPlus: 1, zcDrSep: true, zcDrTrig: true, psLaneN: true, psLaneZ: true, xsOnR: true, xsCoOn: true,
@@ -1086,7 +1092,7 @@ export default function DRFinderPlus(){
   const [fromOf,setFromOf]=useState({});
   // the DR reading settings (as Best solutions reads them), for the from filter and the recon
   const drLimR = { eo:eoMax, rzp:rzpMax, dr:drDepth, waEo, waRzp,
-    stepR, stepD, rzpS, drS, waRzpS, efRzpS, stepW, stepF, waTrg, waUseRZP: waRzpOn,
+    stepR, stepD, rzpS, drS, drPer: drPerV, waRzpS, efRzpS, stepW, stepF, waTrg, waUseRZP: waRzpOn,
     nissEO, niss68, rzpBefore, rzpBeforeBy: rzpBy, rzpBeforeLen: rzpByLen, rzpBeforeN: rzpByN,
     rzpDuring, triggers:trg, pairEO, pairEOMax, useRZP, armSw, armMode, armPct, armSet, armForce,
     efEom, efRzp, efTrg, subLim:subLimE, qt: qtE, brk: brkE, ...drmLims };
@@ -1160,7 +1166,7 @@ export default function DRFinderPlus(){
       loose: fromNow !== 'all' && !rzpNow ? kindsOf({ dr: drTries, xs: xsTries, ps: psTries, zc: zcTries }) : null,
       strict: rzpNow ? kindsOf({ dr: [drLimR], xs: [xsSet], ps: [psSet], zc: [zcSet] }) : null };
   }, [fromNow, rzpNow, ltab, A, res, raw, resScr, JSON.stringify(qtE), eoMax, rzpMax, drDepth, waEo, waRzp,
-      stepR, stepD, rzpS, drS, waRzpS, efRzpS, stepW, stepF, waTrg, waRzpOn, nissEO, niss68, rzpBefore, rzpBy, rzpByLen, rzpByN, rzpDuring, trg, armSw, armMode, armPct, armSet, JSON.stringify(armForce),
+      stepR, stepD, rzpS, drS, drPerOn, drPer, drPerSame, JSON.stringify(drPerR), waRzpS, efRzpS, stepW, stepF, waTrg, waRzpOn, nissEO, niss68, rzpBefore, rzpBy, rzpByLen, rzpByN, rzpDuring, trg, armSw, armMode, armPct, armSet, JSON.stringify(armForce),
       pairEO, pairEOMax, useRZP, efEom, efRzp, efTrg, subLimE, xsKey, zcKey, JSON.stringify(psSet)]);
   const kindsAt = x => { if(!fromKinds) return null;
     return (fromKinds.strict || fromKinds.loose).get(x.goal + '|' + A.fmt(x)) || new Set(); };
@@ -1317,14 +1323,14 @@ export default function DRFinderPlus(){
     if(!raw || !A) return null;
     try{
       return A.verbalise(raw.list, { eo:eoMax, rzp:rzpMax, dr:drDepth, waEo, waRzp,
-                                     stepR, stepD, rzpS, drS, waRzpS, efRzpS, stepW, stepF, waTrg, waUseRZP: waRzpOn,
+                                     stepR, stepD, rzpS, drS, drPer: drPerV, waRzpS, efRzpS, stepW, stepF, waTrg, waUseRZP: waRzpOn,
                                      nissEO, niss68, rzpBefore, rzpBeforeBy: rzpBy, rzpBeforeLen: rzpByLen, rzpBeforeN: rzpByN,
                                      rzpDuring, triggers:trg, armSw, armMode, armPct, armSet, armForce,
                                      pairEO, pairEOMax, useRZP, eoFree,
                                      efEom, efRzp, efTrg, subLim:subLimE,
                                      edh, wrongAxis, qt: qtE, brk: brkE, span: spanE, ...drmLims }, raw.scramble);
     }catch(e){ return []; }
-  }, [raw, A, JSON.stringify(qtE), JSON.stringify(drmLims), eoMax, rzpMax, drDepth, waEo, waRzp, stepR, stepD, rzpS, drS, waRzpS, efRzpS, stepW, stepF, waTrg, waRzpOn,
+  }, [raw, A, JSON.stringify(qtE), JSON.stringify(drmLims), eoMax, rzpMax, drDepth, waEo, waRzp, stepR, stepD, rzpS, drS, drPerOn, drPer, drPerSame, JSON.stringify(drPerR), waRzpS, efRzpS, stepW, stepF, waTrg, waRzpOn,
       nissEO, niss68, rzpBefore, rzpBy, rzpByLen, rzpByN, rzpDuring, trg, armSw, armMode, armPct, armSet, JSON.stringify(armForce),
       pairEO, pairEOMax, useRZP, eoFree, efEom, efRzp, efTrg, subLimE, edh, wrongAxis, JSON.stringify(brkE), spanE]);
   // EO -> AR -> DR, read on its own (the other routes off), so its best is its own even
@@ -1333,13 +1339,13 @@ export default function DRFinderPlus(){
     if(!raw || !A || !arOn) return null;
     try{
       return A.verbalise(raw.list, { eo:arE.max, rzp:rzpMax, dr:drDepth, waEo, waRzp,
-                                     stepR, stepD, rzpS, drS, waRzpS, efRzpS, stepW, stepF, waTrg, waUseRZP: waRzpOn,
+                                     stepR, stepD, rzpS, drS, drPer: drPerV, waRzpS, efRzpS, stepW, stepF, waTrg, waUseRZP: waRzpOn,
                                      nissEO: arE.niss, niss68: arE.n68, rzpBefore, rzpDuring, triggers:trg, pairEO: arE.pair, pairEOMax: arE.pairMax, useRZP,
                                      eoFree: false, edh: false, wrongAxis: false,
                                      ar: true, arStep, arS, arMax, arBefore, arDuring,
                                      efEom, efRzp, efTrg, subLim:subLimE, qt: qtE, brk: brkE, span: spanE }, raw.scramble);
     }catch(e){ return []; }
-  }, [raw, A, arOn, JSON.stringify(qtE), arE.max, rzpMax, drDepth, stepD, drS, arE.niss, JSON.stringify(arE.n68), arE.pair, arE.pairMax, subLimE,
+  }, [raw, A, arOn, JSON.stringify(qtE), arE.max, rzpMax, drDepth, stepD, drS, drPerOn, drPer, drPerSame, JSON.stringify(drPerR), arE.niss, JSON.stringify(arE.n68), arE.pair, arE.pairMax, subLimE,
       arStep, arS, arMax, arBefore, arDuring, JSON.stringify(brkE), spanE]);
   // the best pseudo DR reached from an EO, with its shortest finish; only the best is
   // shown, since the finish search is bounded by it and a +1 list would not be complete
@@ -1748,8 +1754,10 @@ export default function DRFinderPlus(){
             <Slider label="Max moves" value={drMax} max={12} color="var(--dr)" onChange={setDR}/>
             <Opener label="HTR subsets" count={<span className="cnt-s">{(subOn ? subCount + ' moves' : 'moves off') + ', ' + qtCount}</span>}
                     onClick={()=>{ setQtFam('dr'); setDview('sub'); setOpenSub(true); }}/>
-            <Opener label="Details" count={[brkOn && 'DR-breaking', spanOn && 'RZP +' + span]
+            <Opener label="Details" count={[drPerOn && (drPerSame ? drPer : 'by route') + ' per step', spanOn && 'RZP +' + span]
                       .filter(Boolean).join(', ') || 'off'} onClick={()=>setOpenDrD(true)}/>
+            <Opener label="DR-breaking" count={brkOn ? BRK_OPTS.filter(([k]) => brkT[k]).map(([, n]) => n).join(', ') || 'none' : 'off'}
+                    onClick={()=>setOpenBrk(true)}/>
           </Stage>
         </Route>
         </>}
@@ -2477,20 +2485,47 @@ export default function DRFinderPlus(){
           <div className="modal-hd">
             <span>DR details</span>
             <button type="button" className="ghost" onClick={()=>{
-              setBrkOn(false); setBrkT(BRK_DEF); setSpanOn(false); setSpan(1); }}>Default</button>
+              setDrPerOn(false); setDrPer(7); setDrPerSame(true); setDrPerR(DRPER_DEF); setSpanOn(false); setSpan(1); }}>Default</button>
             <button type="button" className="mclose" aria-label="Close" onClick={()=>setOpenDrD(false)}>&times;</button>
           </div>
           <div className="modal-body pref det">
             <section>
-              <div className="dsec-hd"><h3 className="chk-l">DR-breaking<Help k="brk" name="DR-breaking"/></h3><Switch on={brkOn} onChange={setBrkOn} label="DR-breaking"/></div>
-              <div>
-                <BrkOpts t={brkT} setT={setBrkT} off={!brkOn}/>
+              <div className="dsec-hd"><h3 className="chk-l">Max moves per step<Help k="drPer" name="Max moves per step"/></h3><Switch on={drPerOn} onChange={setDrPerOn} label="Max moves per step"/></div>
+              <div className={drPerOn ? '' : 'dis'}>
+                <Seg small value={drPerSame ? 'same' : 'each'} onChange={k=>{
+                       if(k === 'each' && drPerSame) setDrPerR({ edh: drPer, ar: drPer, wa: drPer, ef: drPer });
+                       setDrPerSame(k === 'same'); }}
+                     options={[['same', 'same for all'], ['each', 'by route']]}/>
+                {drPerSame
+                  ? <Slider label="Moves after the RZP" cap="after the RZP, AR or trigger" value={drPer} max={10} color="var(--dr)" onChange={v=>setDrPer(Math.max(1, v))}/>
+                  : [['edh', 'after the RZP'], ['ar', 'after the AR'], ['wa', 'after the wrong-axis RZP'], ['ef', 'after the EO-free RZP']].map(([k, l]) => (
+                      <Slider key={k} label={'Moves ' + l} cap={l} value={drPerR[k]} max={10} color="var(--dr)"
+                              onChange={v=>setDrPerR(o=>({ ...o, [k]: Math.max(1, v) }))}/>))}
               </div>
             </section>
             <section>
               <div className="dsec-hd"><h3 className="chk-l">From one RZP<Help k="span" name="From one RZP"/></h3><Switch on={spanOn} onChange={setSpanOn} label="From one RZP"/></div>
               <div className={spanOn ? '' : 'dis'}>
                 <Seg value={span} onChange={setSpan} options={[0, 1, 2].map(n => [n, 'shortest +' + n])}/>
+              </div>
+            </section>
+          </div>
+        </div>
+      </div>)}
+
+      {openBrk && (
+      <div className="modal-bg" onClick={()=>setOpenBrk(false)}>
+        <div className="modal" onClick={e=>e.stopPropagation()}>
+          <div className="modal-hd">
+            <span>DR-breaking</span>
+            <button type="button" className="ghost" onClick={()=>{ setBrkOn(false); setBrkT(BRK_DEF); }}>Default</button>
+            <button type="button" className="mclose" aria-label="Close" onClick={()=>setOpenBrk(false)}>&times;</button>
+          </div>
+          <div className="modal-body pref det">
+            <section>
+              <div className="dsec-hd"><h3 className="chk-l">DR-breaking<Help k="brk" name="DR-breaking"/></h3><Switch on={brkOn} onChange={setBrkOn} label="DR-breaking"/></div>
+              <div>
+                <BrkOpts t={brkT} setT={setBrkT} off={!brkOn}/>
               </div>
             </section>
           </div>
@@ -2580,23 +2615,6 @@ export default function DRFinderPlus(){
               <div className={psAfter > 0 ? '' : 'dis'}>
                 <Slider label="Moves after the EO" value={psAfter || 7} max={9} min={1} color="var(--dr)" plus onChange={setPsAfter}/>
               </div></>}
-          </div>
-        </div>
-      </div>)}
-
-      {openBrk && (
-      <div className="modal-bg" onClick={()=>setOpenBrk(false)}>
-        <div className="modal" onClick={e=>e.stopPropagation()}>
-          <div className="modal-hd">
-            <span>DR-breaking</span>
-            <button type="button" className="ghost" onClick={()=>{ setBrkOn(true); setBrkT(BRK_DEF); }}>Default</button>
-            <button type="button" className="mclose" aria-label="Close" onClick={()=>setOpenBrk(false)}>&times;</button>
-          </div>
-          <div className="modal-body">
-            <div className="dsec-hd"><span>on</span><Switch on={brkOn} onChange={setBrkOn} label="DR-breaking"/></div>
-            <div>
-              <BrkOpts t={brkT} setT={setBrkT} off={!brkOn}/>
-            </div>
           </div>
         </div>
       </div>)}
