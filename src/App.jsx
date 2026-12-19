@@ -1766,8 +1766,8 @@ export default function DRFinderPlus(){
                       .filter(Boolean).join(', ') || 'off'} onClick={()=>setOpenDrD(true)}/>
             <Opener label="HTR subsets" count={<span className="cnt-s">{(subOn ? subCount + ' moves' : 'moves off') + ', ' + qtCount}</span>}
                     onClick={()=>{ setQtFam('dr'); setDview('sub'); setOpenSub(true); }}/>
-            <Opener label="DR-breaking" count={brkOn ? BRK_OPTS.filter(([k]) => brkT[k]).map(([, n]) => n).join(', ') || 'none' : 'off'}
-                    onClick={()=>setOpenBrk(true)}/>
+            <Opener label="DR-breaking" count={BRK_OPTS.filter(([k]) => brkT[k]).map(([, n]) => n).join(', ') || 'none'}
+                    sw={{ on: brkOn, onChange: setBrkOn }} onClick={()=>setOpenBrk(true)}/>
           </Stage>
         </Route>
         </>}
