@@ -590,7 +590,7 @@ export function Opener({ label, count, onClick, sw }){
 // General settings: how a recon is written, how the page looks, how much DR-Xs finishing
 // a search does.  Kept in the browser between visits.
 export const PREF_VER = 8;
-export const PREF_DEF = { ver: PREF_VER, scrLine:false, nameXs:'DR-Xs', namePs:'pseudo DR', nameAr:'AR', drmOrder:'ce', helpOn:true, helpLang:'en', limPlus:false, askRe:true, efDeep:false, mark:'//', count:'both', paren:true, htrLine:true, fixName:false, empty:'.', zeroF:false, efTrgName:true,
+export const PREF_DEF = { ver: PREF_VER, meth: { edh: true, ar: true, wa: true, ef: true, xsSe: true, xsCo: true, psEo: true, ps08: true, zcEo: true, zcSh: true }, scrLine:false, nameXs:'DR-Xs', namePs:'pseudo DR', nameAr:'AR', drmOrder:'ce', helpOn:true, helpLang:'en', limPlus:false, askRe:true, efDeep:false, mark:'//', count:'both', paren:true, htrLine:true, fixName:false, empty:'.', zeroF:false, efTrgName:true,
                    finLab:'finish', rzpLab:'rzp', shLab:'xs', drNoE:false, lower:false, cancelN:false, markSp:true,
                    famSub:true, famCF:false, xsStyle:'name',
                    axEO:'off', axWA:'off', ax08:'off', axSEO:'off', axSH:'off', axEOM:'off', seoSlice:true, shAxW:'both',
@@ -604,14 +604,18 @@ export const PREF_DEF = { ver: PREF_VER, scrLine:false, nameXs:'DR-Xs', namePs:'
 export const PREF_PAGES = [['Names', 'Other names for DR-Xs, pseudo DR, Slice EO and misoriented Slice EO'],
                     ['Recon', 'How the recon is written: comments, move counts, lines, labels, layout'],
                     ['Display', 'Theme and sizes, Best solutions, (?) notes, cube net'],
-                    ['Search', 'Step limits +1, asking to search again after a change']];
+                    ['Search', 'Step limits +1, asking to search again after a change'],
+                    ['Methods', 'Take whole methods (EDH, AR, wrong-axis, EO-free, Slice EO, CO first ...) out of the search and the panel']];
 export const PREF_KEYS = {
   Names: ['nameXs', 'namePs', 'nameAr', 'drmOrder', 'seoName', 'misName'],
   Recon: ['mark', 'markSp', 'comma', 'lower', 'count', 'paren', 'cancelN', 'empty', 'rzpOwn', 'rzpComma', 'rzpLab', 'htrLine',
           'finLab', 'axEO', 'axWA', 'ax08', 'axSEO', 'axSH', 'axEOM', 'seoSlice', 'shAxW', 'seoXsYd', 'shLab', 'zeroF', 'efTrgName', 'drWord', 'drAx', 'drNoE', 'fixName', 'famSub',
           'famCF', 'xsStyle', 'scrLine', 'align', 'full', 'fullCount'],
   Display: ['theme', 'size', 'zoom', 'layout', 'others', 'best2', 'solLine', 'frShow', 'helpOn', 'helpLang', 'net', 'faceCol'],
-  Search: ['maxSolF', 'limPlus', 'askRe'] };
+  Search: ['maxSolF', 'limPlus', 'askRe'],
+  Methods: ['meth'] };
+// the ten methods (Settings, Methods): all in by default
+export const METH_DEF = { edh: true, ar: true, wa: true, ef: true, xsSe: true, xsCo: true, psEo: true, ps08: true, zcEo: true, zcSh: true };
 // Recon samples for the Settings preview: one per kind of solution, each with the lines
 // the Recon settings act on (an RZP, a cancellation, an HTR split, a Slice EO, a Shiftable
 // EO, an EO-free RZP...), so every setting shows what it changes.  Lines are written as

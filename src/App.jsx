@@ -1,7 +1,7 @@
 // DR finder Plus — the page
 import { useState, useMemo, useEffect, useRef, Fragment } from "react";
 import { AX, CAP, CSS, LABEL, STOPPED, __scrQ, callEngine, engineWarm, laneOf, scrFill, scrMake, scrQSave, stopEngine } from "./worker.js";
-import { BRK_OPTS, Branch, BrkOpts, CUBE_COL, Car, CellRange, Check, CountSwitch, CubeNet, DRM_DEF, DrmHd, EO_AX_ROWS, LazyFold, GearIcon, GroupRows, HELP_CFG, Help, LIM_PLUS, NAMES, NAME_OPTS, NissBox, NumIn, Opener, PREF_DEF, PREF_KEYS, PREF_PAGES, PREF_VER, PSec, RECON_SAMPLES, RZP_DEF, ReconPreview, Route, RzpStage, STAGE_C, Seg, Slider, SolCard, Stage, Switch, TRG_DEF_SET, TrgRows, coRead, copyText, drLabel, drmConv, drmKeyOf, drmMap, drmOwnN, drmT, drmTop, eoLabel, famLabel, fixDrm, fixTrg, fxNarrower, nMoves, nissSum, nmT, qtNarrower, reconSample, reconText, sepOf, stageOf, useRzp } from "./controls.jsx";
+import { BRK_OPTS, METH_DEF, Branch, BrkOpts, CUBE_COL, Car, CellRange, Check, CountSwitch, CubeNet, DRM_DEF, DrmHd, EO_AX_ROWS, LazyFold, GearIcon, GroupRows, HELP_CFG, Help, LIM_PLUS, NAMES, NAME_OPTS, NissBox, NumIn, Opener, PREF_DEF, PREF_KEYS, PREF_PAGES, PREF_VER, PSec, RECON_SAMPLES, RZP_DEF, ReconPreview, Route, RzpStage, STAGE_C, Seg, Slider, SolCard, Stage, Switch, TRG_DEF_SET, TrgRows, coRead, copyText, drLabel, drmConv, drmKeyOf, drmMap, drmOwnN, drmT, drmTop, eoLabel, famLabel, fixDrm, fixTrg, fxNarrower, nMoves, nissSum, nmT, qtNarrower, reconSample, reconText, sepOf, stageOf, useRzp } from "./controls.jsx";
 import { set__NAMES, set__HELP_CFG, set__LIM_PLUS } from "./controls.jsx";
 // the version shown by the title (and in package.json): raised only for a large change, not for
 // small changes such as a default or a new Settings option
@@ -228,7 +228,7 @@ export default function DRFinderPlus(){
   const psFix = { mode: psFixMode, len: psFixLen, plus: psFixPlus };
   // DR-0cXe routes: EO -> DR-0cXe (the EO settings are the EDH ones) and Shiftable EO -> DR-0cXe
   const [zcOnR,setZcOnR]=useState(true), [openZc,setOpenZc]=useState(true);
-  const [zcEoOn,setZcEoOn]=useState(true), [zcShOn,setZcShOn]=useState(true);
+  const [zcEoOnR,setZcEoOn]=useState(true), [zcShOnR,setZcShOn]=useState(true);
   const [zcSh,setZcSh]=useState(1), [zcShNiss,setZcShNiss]=useState(false);
   // DR-0cXe: two ways in (EO, Shiftable EO), each with its own RZP
   const zcRE = useRzp(RZP_DEF, TRG_DEF), zcRS = useRzp(RZP_DEF, TRG_DEF);
@@ -241,12 +241,12 @@ export default function DRFinderPlus(){
   const [openPs,setOpenPs]=useState(true);
   // pseudo DR: two ways in (EO, EO-0s8d), each with its own switch and RZP
   const psRN = useRzp(RZP_DEF, TRG_DEF), psRZ = useRzp(RZP_DEF, TRG_DEF);
-  const [psLaneN,setPsLaneN]=useState(true), [psLaneZ,setPsLaneZ]=useState(true);
+  const [psLaneNR,setPsLaneN]=useState(true), [psLaneZR,setPsLaneZ]=useState(true);
   const [psOpenN,setPsOpenN]=useState(true), [psOpenZ,setPsOpenZ]=useState(true);
   // DR-Xs read as Slice EO -> RZP-Xs -> DR-Xs
-  const [xsOnR,setXsOnR]=useState(true), [openXs,setOpenXs]=useState(true), [openXsT,setOpenXsT]=useState(false);
+  const [xsOnRR,setXsOnR]=useState(true), [openXs,setOpenXs]=useState(true), [openXsT,setOpenXsT]=useState(false);
   // DR-Xs read as CO first (CO -> insert -> DR-Xs): the second way in, under Slice EO
-  const [xsCoOn,setXsCoOn]=useState(true), [xsCoMax,setXsCoMax]=useState(4), [xsCoNiss,setXsCoNiss]=useState(true);
+  const [xsCoOnR,setXsCoOn]=useState(true), [xsCoMax,setXsCoMax]=useState(4), [xsCoNiss,setXsCoNiss]=useState(true);
   const [xsOpenS,setXsOpenS]=useState(true), [xsOpenC,setXsOpenC]=useState(true);
   // how far the slice fix may go: 'len' (at most n moves) or 'plus' (the shortest + n,
   // each side its own shortest when xsFixSep)
@@ -279,10 +279,19 @@ export default function DRFinderPlus(){
   const [waTrg,setWaTrg]=useState([true, true, true]);
   const WAG = A ? A.WA_GROUPS : [];
   const [openWaT,setOpenWaT]=useState(false);
-  const [eoFree,setEoFree]=useState(true);
-  const [edh,setEdh]=useState(true), [wrongAxis,setWrongAxis]=useState(true);
+  const [eoFreeR,setEoFree]=useState(true);
+  const [edhR,setEdh]=useState(true), [wrongAxisR,setWrongAxis]=useState(true);
   // EO -> AR -> DR: its AR step (per step +0..3, whole 0..7) and NISS (before / during step)
-  const [arOn,setArOn]=useState(true), [openAr,setOpenAr]=useState(false);
+  const [arOnR,setArOn]=useState(true), [openAr,setOpenAr]=useState(false);
+  // the ten methods can be taken out in Settings (Methods): a method taken out is off for the
+  // search and gone from the settings panel, whatever its own switch says (kept as it was)
+  const M = { ...METH_DEF, ...(pref.meth || {}) };
+  const edh = edhR && M.edh, arOn = arOnR && M.ar, wrongAxis = wrongAxisR && M.wa, eoFree = eoFreeR && M.ef;
+  const xsOnR = xsOnRR && M.xsSe, xsCoOn = xsCoOnR && M.xsCo, zcEoOn = zcEoOnR && M.zcEo, zcShOn = zcShOnR && M.zcSh;
+  const psLaneN = psLaneNR && M.psEo, psLaneZ = psLaneZR && M.ps08;
+  const famOn = { DR: M.edh || M.ar || M.wa || M.ef, Xs: M.xsSe || M.xsCo, zc: M.zcEo || M.zcSh, ps: M.psEo || M.ps08 };
+  useEffect(() => { if(!famOn[stab]){ const k = ['DR', 'Xs', 'ps', 'zc'].find(x => famOn[x]); if(k) setStab(k); } },
+            [stab, famOn.DR, famOn.Xs, famOn.zc, famOn.ps]);
   const [arStep,setArStep]=useState(true), [arS,setArS]=useState(1), [arMax,setArMax]=useState(6);
   const [arBefore,setArBefore]=useState(true), [arDuring,setArDuring]=useState(false);
   const [openC,setOpenC]=useState(false), [openEF,setOpenEF]=useState(false), [openDRr,setOpenDRr]=useState(true);
@@ -432,10 +441,10 @@ export default function DRFinderPlus(){
     armSw:[armSw,setArmSw], armMode:[armMode,setArmMode], armPct:[armPct,setArmPct], armThr:[armThr,setArmThr], armForce:[armForce,v=>setArmForce(v && typeof v === 'object' ? v : {})],
     subOn:[subOn,setSubOn], brkOn:[brkOn,setBrkOn], brkT:[brkT,setBrkT], spanOn:[spanOn,setSpanOn], span:[span,setSpan], drPerOn:[drPerOn,setDrPerOn], drPer:[drPer,setDrPer], drPerSame:[drPerSame,setDrPerSame], drPerR:[drPerR,v=>setDrPerR({ ...DRPER_DEF, ...(v || {}) })],
     fspan:[fspan,setFspan], qtSubF:[qtSubF,setQtSubAll], qtModeF:[qtModeF,v=>setQtModeF(v && typeof v === 'object' ? { xs:'after', ps:'after', zc:'after', ...v } : { xs:'after', ps:'after', zc:'after' })], useRZP:[useRZP,setUseRZP], stepR:[stepR,setStepR],
-    psEo0:[psEo0,setPsEo0], psNiss0:[psNiss0,setPsNiss0], psFixMode:[psFixMode,setPsFixMode], psFixLen:[psFixLen,setPsFixLen], psFixPlus:[psFixPlus,setPsFixPlus], psAfter:[psAfter,setPsAfter], zcOnR:[zcOnR,setZcOnR], zcEoOn:[zcEoOn,setZcEoOn],
-    zcShOn:[zcShOn,setZcShOn], zcSh:[zcSh,setZcSh], zcShNiss:[zcShNiss,setZcShNiss], zcDrMode:[zcDrMode,setZcDrMode],
+    psEo0:[psEo0,setPsEo0], psNiss0:[psNiss0,setPsNiss0], psFixMode:[psFixMode,setPsFixMode], psFixLen:[psFixLen,setPsFixLen], psFixPlus:[psFixPlus,setPsFixPlus], psAfter:[psAfter,setPsAfter], zcOnR:[zcOnR,setZcOnR], zcEoOn:[zcEoOnR,setZcEoOn],
+    zcShOn:[zcShOnR,setZcShOn], zcSh:[zcSh,setZcSh], zcShNiss:[zcShNiss,setZcShNiss], zcDrMode:[zcDrMode,setZcDrMode],
     zcDrLen:[zcDrLen,setZcDrLen], zcDrPlus:[zcDrPlus,setZcDrPlus], zcDrSep:[zcDrSep,setZcDrSep], zcDrTrig:[zcDrTrig,setZcDrTrig],
-    psLaneN:[psLaneN,setPsLaneN], psLaneZ:[psLaneZ,setPsLaneZ], xsOnR:[xsOnR,setXsOnR], xsCoOn:[xsCoOn,setXsCoOn],
+    psLaneN:[psLaneNR,setPsLaneN], psLaneZ:[psLaneZR,setPsLaneZ], xsOnR:[xsOnRR,setXsOnR], xsCoOn:[xsCoOnR,setXsCoOn],
     xsCoMax:[xsCoMax,setXsCoMax], xsCoNiss:[xsCoNiss,setXsCoNiss], xsFixMode:[xsFixMode,setXsFixMode],
     xsFixLen:[xsFixLen,setXsFixLen], xsFixPlus:[xsFixPlus,setXsFixPlus], xsFixSep:[xsFixSep,setXsFixSep], xsSeo:[xsSeo,setXsSeo],
     xsRzpStep:[xsRzpStep,setXsRzpStep], xsRzp:[xsRzp,setXsRzp], xsRzpS:[xsRzpS,setXsRzpS], xsTrg:[xsTrg,setXsTrg],
@@ -446,8 +455,8 @@ export default function DRFinderPlus(){
     efRzpDrm:[efRzpDrm,v=>setEfRzpDrm(efDrmFix(fixDrm(v)))], xsRzpDrm:[xsRzpDrm,v=>setXsRzpDrm(fixDrm(v))],
     xsDrStep:[xsDrStep,setXsDrStep], xsDrS:[xsDrS,setXsDrS], rzpS:[rzpS,setRzpS], waRzpS:[waRzpS,setWaRzpS],
     efRzpS:[efRzpS,setEfRzpS], stepW:[stepW,setStepW], stepF:[stepF,setStepF], waTrg:[waTrg,setWaTrg],
-    eoFree:[eoFree,setEoFree], edh:[edh,setEdh], arOn:[arOn,setArOn], arStep:[arStep,setArStep], arS:[arS,setArS],
-    arMax:[arMax,setArMax], arBefore:[arBefore,setArBefore], arDuring:[arDuring,setArDuring], wrongAxis:[wrongAxis,setWrongAxis], subLim:[subLim,setSubLim],
+    eoFree:[eoFreeR,setEoFree], edh:[edhR,setEdh], arOn:[arOnR,setArOn], arStep:[arStep,setArStep], arS:[arS,setArS],
+    arMax:[arMax,setArMax], arBefore:[arBefore,setArBefore], arDuring:[arDuring,setArDuring], wrongAxis:[wrongAxisR,setWrongAxis], subLim:[subLim,setSubLim],
     efEom:[efEom,setEfEomRaw], efRzp:[efRzp,setEfRzpRaw], efTrg:[efTrg,setEfTrg], efTT:[efTT,setEfTT], pairEO:[pairEO,setPairEO],
     pairEOMax:[pairEOMax,setPairEOMax], on:[on,setOn], lim:[lim,setLim],
     psEoSame:[psEoX.same,psEoX.setSame], psEoOwn:[psEoX.o,psEoX.setO], zcEoSame:[zcEoX.same,zcEoX.setSame], zcEoOwn:[zcEoX.o,zcEoX.setO],
@@ -854,7 +863,7 @@ export default function DRFinderPlus(){
     const XS = fin ? (fin.xs ? ['fe1s','fe2s','fe3s'].filter(g => out[g]) : [])
       : ['fe1s','fe2s','fe3s'].filter(g => on[g] && (xsOnR || xsCoOn) && (!part || out[g] || only.xs));
     const ZC = fin ? (fin.zc ? ['0c2e','0c4e','0c8e'].filter(g => out[g]) : [])
-      : ['0c2e','0c4e','0c8e'].filter(g => on[g] && zcOnR && (!part || out[g] || only.zc));
+      : ['0c2e','0c4e','0c8e'].filter(g => on[g] && zcOnR && famOn.zc && (!part || out[g] || only.zc));
     const doDR = !fin && (edh || wrongAxis || eoFree) && (!part || only.dr);
     // the jobs in order, each with a rough weight (its share of the time) for the bar
     const jobs = [];
@@ -1684,12 +1693,13 @@ export default function DRFinderPlus(){
 
       <div className="main">
       <aside className="panel set">
-        <Seg value={stab} onChange={setStab} options={FAMS}/>
+        {FAMS.filter(([k]) => famOn[k]).length > 1 && <Seg value={stab} onChange={setStab} options={FAMS.filter(([k]) => famOn[k])}/>}
+        {!Object.values(famOn).some(Boolean) && <p className="note">Every method is taken out in Settings (Methods).</p>}
 
-        {stab==='DR' && <>
+        {stab==='DR' && famOn.DR && <>
         <Route title="DR" flow="EO / wrong-axis EO / EOM → RZP → DR" on={edh || wrongAxis || eoFree}
                open={openDRr} onOpen={()=>setOpenDRr(v=>!v)}>
-          <Branch name="EO" on={edh} setOn={setEdh}
+          {M.edh && <Branch name="EO" on={edh} setOn={setEdh}
                   open={openA} onOpen={()=>setOpenA(v=>!v)}>
             <Stage k="eo" name="EO">
               <Slider label="Max moves" value={eoMax} max={5} color="var(--eo)" onChange={setEO}/>
@@ -1709,8 +1719,8 @@ export default function DRFinderPlus(){
                 <Opener label="Triggers" count={<>{trg.filter(Boolean).length+'/'+trg.length}{drmNote(rzpDrm)}</>} onClick={()=>setOpenTrg('dr')}/>
               </div>
             </Stage>
-          </Branch>
-          <Branch name="AR" on={arOn} setOn={setArOn}
+          </Branch>}
+          {M.ar && <Branch name="AR" on={arOn} setOn={setArOn}
                   open={openAr} onOpen={()=>setOpenAr(v=>!v)}>
             {/* the EO: the EO branch's (EDH) settings, or its own */}
             <Stage k="eo" name="EO">
@@ -1727,8 +1737,8 @@ export default function DRFinderPlus(){
               <Check on={arBefore} onChange={setArBefore} help="arNiss">NISS before step</Check>
               <Check on={arDuring} onChange={setArDuring}>NISS during step</Check>
             </Stage>
-          </Branch>
-          <Branch name="wrong-axis" on={wrongAxis} setOn={setWrongAxis}
+          </Branch>}
+          {M.wa && <Branch name="wrong-axis" on={wrongAxis} setOn={setWrongAxis}
                   open={openB} onOpen={()=>setOpenB(v=>!v)}>
             <Stage k="eo" name="wrong-axis EO">
               <Slider label="Max moves" value={waEo} max={2} color="var(--eo)" onChange={setWaEOv}/>
@@ -1744,8 +1754,8 @@ export default function DRFinderPlus(){
               <Opener label="Triggers" count={<>{waTrg.filter(Boolean).length + '/' + waTrg.length}{drmNote(waRzpDrm)}</>} onClick={()=>setOpenWaT(true)}/>
               </div>
             </Stage>
-          </Branch>
-          <Branch name="EO-free" on={eoFree} setOn={setEoFree}
+          </Branch>}
+          {M.ef && <Branch name="EO-free" on={eoFree} setOn={setEoFree}
                   open={openC} onOpen={()=>setOpenC(v=>!v)}>
             <Stage k="eo" name="EOM">
               <Slider label="Max moves" value={efEom} max={2} color="var(--eo)" onChange={setEfEom}/>
@@ -1759,7 +1769,7 @@ export default function DRFinderPlus(){
               </div>
               <Opener label="Triggers" count={<>{efTT.filter(Boolean).length+'/'+efTT.length}{drmNote(efRzpDrm)}</>} onClick={()=>setOpenEF(true)}/>
             </Stage>
-          </Branch>
+          </Branch>}
           <Stage k="dr" name="DR">
             <Slider label="Max moves" value={drMax} max={12} color="var(--dr)" onChange={setDR}/>
             <Opener label="Details" count={[drPerOn && (drPerSame ? drPer : 'by route') + ' per step', spanOn && 'RZP +' + span]
@@ -1772,10 +1782,10 @@ export default function DRFinderPlus(){
         </Route>
         </>}
 
-        {stab==='Xs' && (
+        {stab==='Xs' && famOn.Xs && (
         <Route title="DR-Xs" flow="Slice EO → RZP-Xs → DR-Xs" on={on.fe1s || on.fe2s || on.fe3s}
                open={openXs} onOpen={()=>setOpenXs(v=>!v)}>
-          <Branch name="Slice EO" on={xsOnR} setOn={setXsOnR}
+          {M.xsSe && <Branch name="Slice EO" on={xsOnR} setOn={setXsOnR}
                   open={xsOpenS} onOpen={()=>setXsOpenS(v=>!v)}>
           <Stage k="eo" name="Slice EO">
             <Slider label="Max moves" value={xsSeo} max={2} color="var(--eo)" onChange={setXsSeo}/>
@@ -1796,14 +1806,14 @@ export default function DRFinderPlus(){
                     count={<>{(xsTrgE.filter(Boolean).length + xsFeE.filter(Boolean).length) + '/' + (xsTrgE.length + xsFeE.length)}{drmNote(xsRzpDrm)}</>}/>
             </div>
           </Stage>
-          </Branch>
-          <Branch name="CO" on={xsCoOn} setOn={setXsCoOn}
+          </Branch>}
+          {M.xsCo && <Branch name="CO" on={xsCoOn} setOn={setXsCoOn}
                   open={xsOpenC} onOpen={()=>setXsOpenC(v=>!v)}>
           <Stage k="eo" name="CO">
             <Slider label="Max moves" value={xsCoMax} max={5} color="var(--eo)" onChange={setXsCoMax}/>
             <Check on={xsCoNiss} onChange={setXsCoNiss}>NISS CO</Check>
           </Stage>
-          </Branch>
+          </Branch>}
           <Stage k="dr" name="DR-Xs">
             {['fe1s','fe2s','fe3s'].map(g=>(
               <div key={g} className={'fam'+(on[g]?'':' off')}>
@@ -1830,10 +1840,10 @@ export default function DRFinderPlus(){
           </Stage>
         </Route>)}
 
-        {stab==='zc' && (
+        {stab==='zc' && famOn.zc && (
         <Route title="DR-0cXe" flow="EO / Shiftable EO → RZP → DR-0cXe" on={on["0c2e"] || on["0c4e"] || on["0c8e"]}
                open={openZc} onOpen={()=>setOpenZc(v=>!v)}>
-          <Branch name="EO" on={zcEoOn} setOn={setZcEoOn}
+          {M.zcEo && <Branch name="EO" on={zcEoOn} setOn={setZcEoOn}
                   open={zcOpenE} onOpen={()=>setZcOpenE(v=>!v)}>
             <Stage k="eo" name="EO">
               <Check on={zcEoX.same} onChange={zcEoX.setSame} help="sameEo">Same as DR</Check>
@@ -1842,15 +1852,15 @@ export default function DRFinderPlus(){
               <Opener label="Details" count={zcE.pair ? <span className="cnt-s">FB {zcE.pairMax}</span> : 'default'} onClick={()=>setOpenEO('zc')}/>
             </Stage>
             <RzpStage r={zcRE} eoTop={zcE.max} onTrg={()=>setOpenTrg('zce')} onNiss={()=>setOpenNiss('zce')}/>
-          </Branch>
-          <Branch name="Shiftable EO" on={zcShOn} setOn={setZcShOn}
+          </Branch>}
+          {M.zcSh && <Branch name="Shiftable EO" on={zcShOn} setOn={setZcShOn}
                   open={zcOpenS} onOpen={()=>setZcOpenS(v=>!v)}>
             <Stage k="eo" name="Shiftable EO">
               <Slider label="Max moves" value={zcSh} max={2} color="var(--eo)" onChange={setZcSh}/>
               <Check on={zcShNiss} onChange={setZcShNiss}>NISS during step</Check>
             </Stage>
             <RzpStage r={zcRS} eoTop={zcSh} wMax={4} onTrg={()=>setOpenTrg('zcs')} onNiss={()=>setOpenNiss('zcs')}/>
-          </Branch>
+          </Branch>}
           <Stage k="dr" name="DR-0cXe">
             {['0c2e','0c4e','0c8e'].map(g=>(
               <div key={g} className={'fam'+(on[g]?'':' off')}>
@@ -1875,10 +1885,10 @@ export default function DRFinderPlus(){
           </Stage>
         </Route>)}
 
-        {stab==='ps' && (
+        {stab==='ps' && famOn.ps && (
         <Route title="pseudo DR" flow="EO or EO-0s8d → RZP → pseudo DR" on={on.pseudo}
                open={openPs} onOpen={()=>setOpenPs(v=>!v)}>
-          <Branch name="EO" on={psLaneN} setOn={setPsLaneN}
+          {M.psEo && <Branch name="EO" on={psLaneN} setOn={setPsLaneN}
                   open={psOpenN} onOpen={()=>setPsOpenN(v=>!v)}>
             <Stage k="eo" name="EO">
               <Check on={psEoX.same} onChange={psEoX.setSame} help="sameEo">Same as DR</Check>
@@ -1887,15 +1897,15 @@ export default function DRFinderPlus(){
               <Opener label="Details" count={psE.pair ? <span className="cnt-s">FB {psE.pairMax}</span> : 'default'} onClick={()=>setOpenEO('ps')}/>
             </Stage>
             <RzpStage r={psRN} eoTop={psE.max} onTrg={()=>setOpenTrg('psn')} onNiss={()=>setOpenNiss('psn')}/>
-          </Branch>
-          <Branch name="EO-0s8d" on={psLaneZ} setOn={setPsLaneZ}
+          </Branch>}
+          {M.ps08 && <Branch name="EO-0s8d" on={psLaneZ} setOn={setPsLaneZ}
                   open={psOpenZ} onOpen={()=>setPsOpenZ(v=>!v)}>
             <Stage k="eo" name="EO-0s8d">
               <Slider label="Max moves" value={psEo0} max={2} color="var(--eo)" onChange={setPsEo0}/>
               <Check on={psNiss0} onChange={setPsNiss0}>NISS during step</Check>
             </Stage>
             <RzpStage r={psRZ} eoTop={psEo0} wMax={4} onTrg={()=>setOpenTrg('psz')} onNiss={()=>setOpenNiss('psz')}/>
-          </Branch>
+          </Branch>}
           <Stage k="dr" name="pseudo DR">
             <Slider label="Max moves" value={lim.pseudo} max={CAP.pseudo} color="var(--dr)"
                     onChange={v=>setLim({...lim, pseudo:v})}/>
@@ -2190,6 +2200,16 @@ export default function DRFinderPlus(){
                   </span></div>); })}
               <div className="net-prev"><CubeNet fl={A ? A.facelets('') : null} col={pref.faceCol}/></div>
             </PSec>
+            </>)}
+            {prefPage === 'Methods' && (<>
+            <p className="note">A method taken out is not searched and leaves the settings panel; a family with none left loses its tab. Its own settings are kept for when it comes back.</p>
+            {[['DR', [['edh', 'EO (EDH)'], ['ar', 'AR'], ['wa', 'wrong-axis'], ['ef', 'EO-free']]],
+              ['DR-Xs', [['xsSe', 'Slice EO'], ['xsCo', 'CO first']]],
+              ['pseudo DR', [['psEo', 'EO'], ['ps08', 'EO-0s8d']]],
+              ['DR-0cXe', [['zcEo', 'EO'], ['zcSh', 'Shiftable EO']]]].map(([fam, ms]) => (
+              <PSec key={fam} title={nmT(fam)}>
+                {ms.map(([k, l]) => <Check key={k} on={M[k]} onChange={v=>setPref({ meth: { ...M, [k]: v } })}>{nmT(l)}</Check>)}
+              </PSec>))}
             </>)}
             {prefPage === 'Search' && (<>
             <PSec title="Finish">
