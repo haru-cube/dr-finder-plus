@@ -1695,8 +1695,8 @@ export default function DRFinderPlus(){
                   ? <Slider label="Moves in step" value={rzpS} max={2} color="var(--rzp)" plus onChange={setRzpS} show={byDrm(rzpDrm) ? () => 'by DRM' : undefined}/>
                   : <Slider label="Max moves" value={rzpMax} max={7} color="var(--rzp)" onChange={setRZP} show={byDrm(rzpDrm) ? () => 'by DRM' : undefined}/>}
                 </div>
-                <Opener label="Triggers" count={<>{trg.filter(Boolean).length+'/'+trg.length}{drmNote(rzpDrm)}</>} onClick={()=>setOpenTrg('dr')}/>
                 <Opener label="NISS" count={nissSum(rzpBefore, rzpBy, rzpByLen, rzpByN, rzpDuring, armSw)} onClick={()=>setOpenRzpD(true)}/>
+                <Opener label="Triggers" count={<>{trg.filter(Boolean).length+'/'+trg.length}{drmNote(rzpDrm)}</>} onClick={()=>setOpenTrg('dr')}/>
               </div>
             </Stage>
           </Branch>
@@ -1752,10 +1752,10 @@ export default function DRFinderPlus(){
           </Branch>
           <Stage k="dr" name="DR">
             <Slider label="Max moves" value={drMax} max={12} color="var(--dr)" onChange={setDR}/>
-            <Opener label="HTR subsets" count={<span className="cnt-s">{(subOn ? subCount + ' moves' : 'moves off') + ', ' + qtCount}</span>}
-                    onClick={()=>{ setQtFam('dr'); setDview('sub'); setOpenSub(true); }}/>
             <Opener label="Details" count={[drPerOn && (drPerSame ? drPer : 'by route') + ' per step', spanOn && 'RZP +' + span]
                       .filter(Boolean).join(', ') || 'off'} onClick={()=>setOpenDrD(true)}/>
+            <Opener label="HTR subsets" count={<span className="cnt-s">{(subOn ? subCount + ' moves' : 'moves off') + ', ' + qtCount}</span>}
+                    onClick={()=>{ setQtFam('dr'); setDview('sub'); setOpenSub(true); }}/>
             <Opener label="DR-breaking" count={brkOn ? BRK_OPTS.filter(([k]) => brkT[k]).map(([, n]) => n).join(', ') || 'none' : 'off'}
                     onClick={()=>setOpenBrk(true)}/>
           </Stage>

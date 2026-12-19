@@ -464,8 +464,8 @@ export function RzpStage({ r, eoTop, off, onTrg, onNiss, wMax = 7, sMax = 2 }){
           ? <Slider label="Moves in step" value={r.s} max={sMax} color="var(--rzp)" plus onChange={r.setS} show={byD ? () => 'by DRM' : undefined}/>
           : <Slider label="Max moves" value={r.max} max={wMax} color="var(--rzp)" onChange={r.setMax} show={byD ? () => 'by DRM' : undefined}/>}
         </div>
-        {onTrg && r.trgE && <Opener label="Triggers" count={<>{r.trgE.filter(Boolean).length + '/' + r.trgE.length}{nOwn > 0 && <span className="cnt-s"> · {nOwn} by DRM</span>}</>} onClick={onTrg}/>}
         {onNiss && <Opener label="NISS" count={nissSum(r.before, r.by, r.byLen, r.byN, r.niss)} onClick={onNiss}/>}
+        {onTrg && r.trgE && <Opener label="Triggers" count={<>{r.trgE.filter(Boolean).length + '/' + r.trgE.length}{nOwn > 0 && <span className="cnt-s"> · {nOwn} by DRM</span>}</>} onClick={onTrg}/>}
       </div>
     </Stage>
   );
