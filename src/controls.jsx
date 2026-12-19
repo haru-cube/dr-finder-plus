@@ -43,12 +43,15 @@ export function LazyFold({ open, children }){
       <div className="lfold-in">{shown && children}</div>
     </div>);
 }
-export function GroupRows({ items, trg, set, dis, lim, wide }){
+// oneDrm: one row per DRM whatever the triggers' lengths, under the shortest one's length
+// (the EO-free triggers); otherwise one row per length and DRM (the DR triggers)
+export function GroupRows({ items, trg, set, dis, lim, wide, oneDrm }){
   const [open, setOpen] = useState({});
   const rows = [], at = {};
-  items.forEach((it, i) => { const k = it.n + ':' + it.drm;
+  items.forEach((it, i) => { const k = oneDrm ? it.drm : it.n + ':' + it.drm;
     if(!(k in at)){ at[k] = rows.length; rows.push({ n: it.n, drm: it.drm, idx: [] }); }
-    rows[at[k]].idx.push(i); });
+    const r = rows[at[k]]; r.idx.push(i); r.n = Math.min(r.n, it.n); });
+  if(oneDrm) for(const r of rows) r.idx.sort((a, b) => items[a].n - items[b].n);   // the shorter triggers first
   // by moves, then corners, edges (and an EO-free class's fs, fd)
   const num = d => (d.match(/\d+/g) || [0, 0]).map(Number);
   const cmpN = (a, b) => { for(let i = 0; i < Math.max(a.length, b.length); i++){ const x = (a[i] || 0) - (b[i] || 0); if(x) return x; } return 0; };

@@ -2647,8 +2647,8 @@ export default function DRFinderPlus(){
           </div>
           <div className="modal-body">
             <DrmHd ctl={ctlEf}/>
-            <GroupRows trg={efTT} set={setEfTTRaw} lim={ctlEf.lim} wide
-                       items={EFT.map(x => ({ label: x.t, drm: efF(EF[x.ri].rzp), n: Math.min(...EF[x.ri].t.map(nMoves)) }))}/>
+            <GroupRows trg={efTT} set={setEfTTRaw} lim={ctlEf.lim} wide oneDrm
+                       items={EFT.map(x => ({ label: x.t, drm: efF(EF[x.ri].rzp), n: nMoves(x.t) }))}/>
           </div>
         </div>
       </div>)}
