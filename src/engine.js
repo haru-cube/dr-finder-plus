@@ -4782,8 +4782,12 @@ function route(nm, im, drAxis, lim, X0){
         const endN = nm.length, endI = im.length;
         if((side ? endI : endN) < tl) continue;
         const cutN = side ? endN : endN - tl, cutI = side ? endI - tl : endI;
-        const only = EOFREE_ROWS_OF.get((side ? im.slice(cutI) : nm.slice(cutN)).join(' '));
+        let only = EOFREE_ROWS_OF.get((side ? im.slice(cutI) : nm.slice(cutN)).join(' '));
         if(!only) continue;
+        // a trigger turned off on its own (L.efTOff: 'row|trigger') does not count, though its row is on
+        if(L.efTOff && L.efTOff.length){ const tn0 = EOFREE_T_OF.get((side ? im.slice(cutI) : nm.slice(cutN)).join(' '));
+          only = new Set([...only].filter(i => !(tn0 && L.efTOff.includes(i + '|' + tn0.get(i)))));
+          if(!only.size) continue; }
         const pos = [lastOff(nm, cutN), lastOff(im, cutI)];
         if(pos[0] + pos[1] >= total) continue;
         const sAt = stateAt(pos[0], pos[1]), sT = side ? S.invert(sAt) : sAt;

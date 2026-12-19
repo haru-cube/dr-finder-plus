@@ -5,7 +5,7 @@ import { BRK_OPTS, Branch, BrkOpts, CUBE_COL, Car, CellRange, Check, CountSwitch
 import { set__NAMES, set__HELP_CFG, set__LIM_PLUS } from "./controls.jsx";
 // the version shown by the title (and in package.json): raised only for a large change, not for
 // small changes such as a default or a new Settings option
-export const APP_VER = '1.1.0';
+export const APP_VER = '1.1.1';
 
 export default function DRFinderPlus(){
   const A = typeof window!=='undefined' ? window.__DRCORE : null;
@@ -314,7 +314,17 @@ export default function DRFinderPlus(){
   // the EO-free triggers run by expected length; on by default down to the R F row
   const EF_DEF = () => { const i = EF.findIndex(r => r.t.includes('R F'));
     return EF.map((_, k) => i < 0 ? true : k <= i); };
-  const [efTrg,setEfTrg]=useState(EF_DEF);
+  // each trigger of each row has its own switch (efTT, in the order of EFT); a row is on (efTrg,
+  // what the engine searches with) while any of its triggers is, and efTOff names the triggers
+  // turned off in a row that is on, which the reading then leaves out
+  const EFT = EF.flatMap((r, ri) => r.t.map(t => ({ ri, t })));
+  const eftOf = rows => EFT.map(x => !!(rows && rows[x.ri]));
+  const EFT_DEF = () => eftOf(EF_DEF());
+  const [efTT,setEfTTRaw]=useState(EFT_DEF);
+  const setEfTT = v => setEfTTRaw(Array.isArray(v) && v.length === EFT.length ? v.map(Boolean) : EFT_DEF());
+  const efTrg = EF.map((_, i) => EFT.some((x, j) => x.ri === i && efTT[j]));
+  const efTOff = EFT.filter((x, j) => !efTT[j] && efTrg[x.ri]).map(x => x.ri + '|' + x.t);
+  const setEfTrg = rows => setEfTTRaw(eftOf(rows));
   const setEfEom = v => { setEfEomRaw(v); if(!stepF && efRzp < v) setEfRzpRaw(v); };
   const setEfRzp = v => { setEfRzpRaw(v); if(efEom > v) setEfEomRaw(v); };
   const [pct,setPct]=useState(0);
@@ -408,7 +418,7 @@ export default function DRFinderPlus(){
     psRN.reset(); psRZ.reset(); setPsLaneN(true); setPsLaneZ(true); setPsOpenN(true); setPsOpenZ(true);
     psEoX.setSame(true); zcEoX.setSame(true); arEoX.setSame(true);
     setNissEO(true); setNiss68(true); setRzpBefore(true); setRzpDuring(false); setRzpBy('all'); setRzpByLen(3); setRzpByN(50);
-    setPairEO(true); setPairEOMax(4); setTrg(TRG_DEF()); setUseRZP(true); setEoFree(true); setEdh(true); setWrongAxis(true); setEfEomRaw(1); setEfRzpRaw(2); setEfTrg(EF_DEF());
+    setPairEO(true); setPairEOMax(4); setTrg(TRG_DEF()); setUseRZP(true); setEoFree(true); setEdh(true); setWrongAxis(true); setEfEomRaw(1); setEfRzpRaw(2); setEfTTRaw(EFT_DEF());
     setOn({fe1s:true, fe2s:true, fe3s:false, pseudo:true,
            '0c2e':true, '0c4e':true, '0c8e':false});
     setLim({fe1s:8, fe2s:6, fe3s:5, pseudo:10, '0c2e':6, '0c4e':6, '0c8e':5});
@@ -438,7 +448,7 @@ export default function DRFinderPlus(){
     efRzpS:[efRzpS,setEfRzpS], stepW:[stepW,setStepW], stepF:[stepF,setStepF], waTrg:[waTrg,setWaTrg],
     eoFree:[eoFree,setEoFree], edh:[edh,setEdh], arOn:[arOn,setArOn], arStep:[arStep,setArStep], arS:[arS,setArS],
     arMax:[arMax,setArMax], arBefore:[arBefore,setArBefore], arDuring:[arDuring,setArDuring], wrongAxis:[wrongAxis,setWrongAxis], subLim:[subLim,setSubLim],
-    efEom:[efEom,setEfEomRaw], efRzp:[efRzp,setEfRzpRaw], efTrg:[efTrg,setEfTrg], pairEO:[pairEO,setPairEO],
+    efEom:[efEom,setEfEomRaw], efRzp:[efRzp,setEfRzpRaw], efTrg:[efTrg,setEfTrg], efTT:[efTT,setEfTT], pairEO:[pairEO,setPairEO],
     pairEOMax:[pairEOMax,setPairEOMax], on:[on,setOn], lim:[lim,setLim],
     psEoSame:[psEoX.same,psEoX.setSame], psEoOwn:[psEoX.o,psEoX.setO], zcEoSame:[zcEoX.same,zcEoX.setSame], zcEoOwn:[zcEoX.o,zcEoX.setO],
     arEoSame:[arEoX.same,arEoX.setSame], arEoOwn:[arEoX.o,arEoX.setO] };
@@ -472,7 +482,7 @@ export default function DRFinderPlus(){
     xsDrStep: false, xsDrS: { fe1s: 6, fe2s: 3, fe3s: 3 }, rzpS: 1, waRzpS: 1, efRzpS: 1, stepW: true, stepF: true,
     waTrg: [true, true, true], eoFree: true, edh: true, arOn: true, arStep: true, arS: 1, arMax: 6,
     arBefore: true, arDuring: false, wrongAxis: true, subLim: A ? { ...A.SUB_DEF } : subLim,
-    efEom: 1, efRzp: 2, efTrg: EF_DEF(), pairEO: true, pairEOMax: 4,
+    efEom: 1, efRzp: 2, efTrg: EF_DEF(), efTT: EFT_DEF(), pairEO: true, pairEOMax: 4,
     on: { fe1s: true, fe2s: true, fe3s: false, pseudo: true, '0c2e': true, '0c4e': true, '0c8e': false },
     lim: { fe1s: 8, fe2s: 6, fe3s: 5, pseudo: 10, '0c2e': 6, '0c4e': 6, '0c8e': 5 },
     psEoSame: true, psEoOwn: { max: 4, niss: true, pair: true, pairMax: 4, n68: N68() },
@@ -496,7 +506,7 @@ export default function DRFinderPlus(){
      () => { const d = defSnap(), all = a => (a || []).map(() => true);
        const r = { ...RZP_SNAP(), niss: true, trg: all(TRG) };
        return { ...d, eoMax: 5, trg: all(TRG), xsTrg: all(TRG), xsFeTrg: A ? A.XS_FE_TRIGGERS.map(() => true) : null,
-                waTrg: [true, true, true], efTrg: all(EF),
+                waTrg: [true, true, true], efTrg: all(EF), efTT: EFT.map(() => true),
                 rzpDuring: true, arDuring: true, xsRzpNiss: true, zcShNiss: true, psNiss0: true,
                 h_zcRE: r, h_zcRS: { ...r, max: 4 }, h_psRN: { ...r }, h_psRZ: { ...r, max: 4 },
                 subOn: false, brkOn: true, brkT: { h1: true, ax: true, h2: true }, qtSubF: qtAllOf('any'), xsCoMax: 5 }; }]];
@@ -1095,7 +1105,7 @@ export default function DRFinderPlus(){
     stepR, stepD, rzpS, drS, drPer: drPerV, waRzpS, efRzpS, stepW, stepF, waTrg, waUseRZP: waRzpOn,
     nissEO, niss68, rzpBefore, rzpBeforeBy: rzpBy, rzpBeforeLen: rzpByLen, rzpBeforeN: rzpByN,
     rzpDuring, triggers:trg, pairEO, pairEOMax, useRZP, armSw, armMode, armPct, armSet, armForce,
-    efEom, efRzp, efTrg, subLim:subLimE, qt: qtE, brk: brkE, ...drmLims };
+    efEom, efRzp, efTrg, efTOff, subLim:subLimE, qt: qtE, brk: brkE, ...drmLims };
   const FROM_OPTS = {
     DR: [['all','all'],['eo','EO'],['wa','wrong-axis EO'],['ef','EO-free']],
     Xs: [['all','all'],['seo','slice EO'],['co','CO']],
@@ -1114,7 +1124,7 @@ export default function DRFinderPlus(){
   const drOpen = { ...drLimR, armSw: false, rzp: 20, rzpS: 20, stepR: false, waRzp: 20, waRzpS: 20, stepW: false,
                    rzpDrm: null, waRzpDrm: null, efRzpDrm: null,
                    efRzp: 20, efRzpS: 20, stepF: false, rzpBefore: true, rzpBeforeBy: 'all', rzpDuring: true,
-                   triggers: ALLT(TRG.length), waTrg: ALLT(3), efTrg: ALLT(EF.length), waUseRZP: true };
+                   triggers: ALLT(TRG.length), waTrg: ALLT(3), efTrg: ALLT(EF.length), efTOff: [], waUseRZP: true };
   const drTries = [drLimR, drOpen, { ...drOpen, useRZP: false, waUseRZP: false }];
   const xsTries = [xsSet, { ...xsSet, rzpOn: true, rzpStep: false, rzp: 20, rzpNiss: true, drStep: false, rzpDrm: null,
                             trg: ALLT(TRG.length), feTrg: ALLT(A ? A.XS_FE_TRIGGERS.length : 0) },
@@ -1167,7 +1177,7 @@ export default function DRFinderPlus(){
       strict: rzpNow ? kindsOf({ dr: [drLimR], xs: [xsSet], ps: [psSet], zc: [zcSet] }) : null };
   }, [fromNow, rzpNow, ltab, A, res, raw, resScr, JSON.stringify(qtE), eoMax, rzpMax, drDepth, waEo, waRzp,
       stepR, stepD, rzpS, drS, drPerOn, drPer, drPerSame, JSON.stringify(drPerR), waRzpS, efRzpS, stepW, stepF, waTrg, waRzpOn, nissEO, niss68, rzpBefore, rzpBy, rzpByLen, rzpByN, rzpDuring, trg, armSw, armMode, armPct, armSet, JSON.stringify(armForce),
-      pairEO, pairEOMax, useRZP, efEom, efRzp, efTrg, subLimE, xsKey, zcKey, JSON.stringify(psSet)]);
+      pairEO, pairEOMax, useRZP, efEom, efRzp, efTrg, efTOff.join(), subLimE, xsKey, zcKey, JSON.stringify(psSet)]);
   const kindsAt = x => { if(!fromKinds) return null;
     return (fromKinds.strict || fromKinds.loose).get(x.goal + '|' + A.fmt(x)) || new Set(); };
   const fromOK = x => {
@@ -1327,12 +1337,12 @@ export default function DRFinderPlus(){
                                      nissEO, niss68, rzpBefore, rzpBeforeBy: rzpBy, rzpBeforeLen: rzpByLen, rzpBeforeN: rzpByN,
                                      rzpDuring, triggers:trg, armSw, armMode, armPct, armSet, armForce,
                                      pairEO, pairEOMax, useRZP, eoFree,
-                                     efEom, efRzp, efTrg, subLim:subLimE,
+                                     efEom, efRzp, efTrg, efTOff, subLim:subLimE,
                                      edh, wrongAxis, qt: qtE, brk: brkE, span: spanE, ...drmLims }, raw.scramble);
     }catch(e){ return []; }
   }, [raw, A, JSON.stringify(qtE), JSON.stringify(drmLims), eoMax, rzpMax, drDepth, waEo, waRzp, stepR, stepD, rzpS, drS, drPerOn, drPer, drPerSame, JSON.stringify(drPerR), waRzpS, efRzpS, stepW, stepF, waTrg, waRzpOn,
       nissEO, niss68, rzpBefore, rzpBy, rzpByLen, rzpByN, rzpDuring, trg, armSw, armMode, armPct, armSet, JSON.stringify(armForce),
-      pairEO, pairEOMax, useRZP, eoFree, efEom, efRzp, efTrg, subLimE, edh, wrongAxis, JSON.stringify(brkE), spanE]);
+      pairEO, pairEOMax, useRZP, eoFree, efEom, efRzp, efTrg, efTOff.join(), subLimE, edh, wrongAxis, JSON.stringify(brkE), spanE]);
   // EO -> AR -> DR, read on its own (the other routes off), so its best is its own even
   // where a solution also reads as EDH
   const verbAr = useMemo(() => {
@@ -1343,7 +1353,7 @@ export default function DRFinderPlus(){
                                      nissEO: arE.niss, niss68: arE.n68, rzpBefore, rzpDuring, triggers:trg, pairEO: arE.pair, pairEOMax: arE.pairMax, useRZP,
                                      eoFree: false, edh: false, wrongAxis: false,
                                      ar: true, arStep, arS, arMax, arBefore, arDuring,
-                                     efEom, efRzp, efTrg, subLim:subLimE, qt: qtE, brk: brkE, span: spanE }, raw.scramble);
+                                     efEom, efRzp, efTrg, efTOff, subLim:subLimE, qt: qtE, brk: brkE, span: spanE }, raw.scramble);
     }catch(e){ return []; }
   }, [raw, A, arOn, JSON.stringify(qtE), arE.max, rzpMax, drDepth, stepD, drS, drPerOn, drPer, drPerSame, JSON.stringify(drPerR), arE.niss, JSON.stringify(arE.n68), arE.pair, arE.pairMax, subLimE,
       arStep, arS, arMax, arBefore, arDuring, JSON.stringify(brkE), spanE]);
@@ -1747,7 +1757,7 @@ export default function DRFinderPlus(){
                 ? <Slider label="Moves in step" value={efRzpS} max={2} color="var(--rzp)" plus onChange={setEfRzpS} show={byDrm(efRzpDrm) ? () => 'by DRM' : undefined}/>
                 : <Slider label="Max moves" value={efRzp} max={4} color="var(--rzp)" onChange={setEfRzp} show={byDrm(efRzpDrm) ? () => 'by DRM' : undefined}/>}
               </div>
-              <Opener label="Triggers" count={<>{efTrg.filter(Boolean).length+'/'+efTrg.length}{drmNote(efRzpDrm)}</>} onClick={()=>setOpenEF(true)}/>
+              <Opener label="Triggers" count={<>{efTT.filter(Boolean).length+'/'+efTT.length}{drmNote(efRzpDrm)}</>} onClick={()=>setOpenEF(true)}/>
             </Stage>
           </Branch>
           <Stage k="dr" name="DR">
@@ -2624,12 +2634,12 @@ export default function DRFinderPlus(){
         <div className="modal" onClick={e=>e.stopPropagation()}>
           <div className="modal-hd">
             <span>EO-free triggers</span>
-            <button type="button" className="ghost" onClick={()=>setEfTrg(EF.map(()=>true))}>All</button>
-            <button type="button" className="ghost" onClick={()=>{ setEfTrg(EF_DEF()); ctlEf.reset(); }}>Default</button>
-            <button type="button" className="ghost" onClick={()=>setEfTrg(EF.map(()=>false))}>None</button>
+            <button type="button" className="ghost" onClick={()=>setEfTTRaw(EFT.map(()=>true))}>All</button>
+            <button type="button" className="ghost" onClick={()=>{ setEfTTRaw(EFT_DEF()); ctlEf.reset(); }}>Default</button>
+            <button type="button" className="ghost" onClick={()=>setEfTTRaw(EFT.map(()=>false))}>None</button>
             <button type="button" className="ghost" onClick={()=>{
-              const txt = EF.map((r,i)=> efTrg[i]
-                ? r.t.join(', ')+'\t'+efF(r.rzp)+'\t'+r.fb+' / '+r.rl : null)
+              const txt = EFT.map((x,j)=> efTT[j]
+                ? x.t+'\t'+efF(EF[x.ri].rzp)+'\t'+EF[x.ri].fb+' / '+EF[x.ri].rl : null)
                 .filter(Boolean).join('\n');
               try{ copyText(txt); }catch(e){}
             }}>Copy</button>
@@ -2637,8 +2647,8 @@ export default function DRFinderPlus(){
           </div>
           <div className="modal-body">
             <DrmHd ctl={ctlEf}/>
-            <GroupRows trg={efTrg} set={setEfTrg} lim={ctlEf.lim} wide
-                       items={EF.map(r => ({ label: r.t.join(', '), drm: efF(r.rzp), n: Math.min(...r.t.map(nMoves)) }))}/>
+            <GroupRows trg={efTT} set={setEfTTRaw} lim={ctlEf.lim} wide
+                       items={EFT.map(x => ({ label: x.t, drm: efF(EF[x.ri].rzp), n: Math.min(...EF[x.ri].t.map(nMoves)) }))}/>
           </div>
         </div>
       </div>)}
