@@ -116,7 +116,7 @@ export default function DRFinderPlus(){
   const setQtSub = v => setQtSubF(o => qtSame(typeof v === 'function' ? v(o[qtFam]) : v));
   // a saved table from before (one per family): the DR tab's one for all
   const setQtSubAll = v => setQtSubF(v && typeof v === 'object' ? qtSame(v.dr || v[QT_FAMS.find(f => v[f])] || {}) : QT_ALL_DEF());
-  const QT_OPT = [['min','min qt'],['p2','min qt +2'],['any','no limit']];
+  const QT_OPT = [['min','min'],['p2','min +2'],['any','any']];
   // every subset by bad-edge count ('4b2,2e'); a setting by count comes first, else the
   // subset's own (QT_SUBS) counts, as in the engine
   const QT_E4 = [0, 2, 4], QT_E8 = [0, 2, 4, 6, 8];
@@ -135,8 +135,9 @@ export default function DRFinderPlus(){
   const qtFromOn = f => f !== 'dr' && qtModeF[f] === 'from';
   const qtEOf = f => qtValsOf(f).some(v => v !== 'any') ? (qtFromOn(f) ? { ...qtSubF[f], __from: true } : qtSubF[f]) : null;
   const qtCountOf = f => { const v = qtValsOf(f);
-    const c = v.length === 1 ? (QT_OPT.find(o=>o[0]===v[0])||[,''])[1] : 'mixed';
-    return f === 'dr' || c === 'no limit' ? c : c + (qtFromOn(f) ? ', from ' + nmT(QT_FAM_NAME[f]) : ', after DR'); };
+    // the summary on an opener: 'QT min', 'QT min +2', 'QT any' or 'QT mixed'
+    const c = 'QT ' + (v.length === 1 ? (QT_OPT.find(o=>o[0]===v[0])||[,''])[1] : 'mixed');
+    return f === 'dr' || c === 'QT any' ? c : c + (qtFromOn(f) ? ', from ' + nmT(QT_FAM_NAME[f]) : ', after DR'); };
   const qtVals = qtValsOf(qtFam);
   const qtAll = qtVals.length === 1 ? qtVals[0] : null;
   const qtE = qtEOf('dr'), qtXs = qtEOf('xs'), qtPs = qtEOf('ps'), qtZc = qtEOf('zc');
@@ -500,8 +501,8 @@ export default function DRFinderPlus(){
     h_zcRE: RZP_SNAP(), h_zcRS: RZP_SNAP(4), h_psRN: RZP_SNAP(), h_psRZ: RZP_SNAP(4) });   // (EO-0s8d, Shiftable EO: whole RZP up to 4)
   const qtAllOf = v => Object.fromEntries(QT_FAMS.map(f => [f, Object.fromEntries(QT_SUBS.map(n => [n, v]))]));
   const BUILTIN = [
-    ['Beginner', 'EDH only. EO 4 (no FB-type EO), RZP 5 moves (whole solution), triggers of up to 3 moves and R U2 F2 R, '
-       + 'NISS before step, switch by sub-7 rate 30%, DR 11, from one RZP +1, min qt.',
+    ['Beginner', 'EDH only. EO 4 (no FB-type EO), RZP 5 moves (total), triggers of up to 3 moves and R U2 F2 R, '
+       + 'NISS before, switch by sub-7 rate 30%, DR 11, from one RZP +1, min qt.',
      () => { const d = defSnap();
        return { ...d, wrongAxis: false, eoFree: false, arOn: false, xsOnR: false, xsCoOn: false,
                 psLaneN: false, psLaneZ: false, zcEoOn: false, zcShOn: false,
@@ -510,7 +511,7 @@ export default function DRFinderPlus(){
                 trg: A && A.trgPick ? A.trgPick(3, ['R U2 F2 R']) : d.trg,
                 armSw: true, armMode: 'sub7', armPct: 30, spanOn: true, span: 1 }; }],
     ['Standard', 'The defaults.', defSnap],
-    ['Advanced', 'The defaults with EO 5, every trigger, NISS during step, no HTR subset limits, '
+    ['Advanced', 'The defaults with EO 5, every trigger, NISS during, no HTR subset limits, '
        + 'all DR-breaking finishes, no QT limits and CO 5.',
      () => { const d = defSnap(), all = a => (a || []).map(() => true);
        const r = { ...RZP_SNAP(), niss: true, trg: all(TRG) };
@@ -640,7 +641,7 @@ export default function DRFinderPlus(){
       <div className="file-inc">
         <Check on={fileInc.search} onChange={v=>setFileInc(o=>({ ...o, search: v }))}>Search settings</Check>
         <Check on={fileInc.presets} onChange={v=>setFileInc(o=>({ ...o, presets: v }))}>Saved presets</Check>
-        <Check on={fileInc.pref} onChange={v=>setFileInc(o=>({ ...o, pref: v }))}>Settings (names, recon, display)</Check>
+        <Check on={fileInc.pref} onChange={v=>setFileInc(o=>({ ...o, pref: v }))}>Settings</Check>
       </div>
       <div className="prow file-bt">
         <button type="button" className="ghost" disabled={!fileInc.search && !fileInc.presets && !fileInc.pref} onClick={fileSave}>Save to a file</button>
@@ -1734,8 +1735,8 @@ export default function DRFinderPlus(){
               {arStep
                 ? <Slider label="Moves in step" value={arS} max={3} color="var(--rzp)" plus onChange={setArS}/>
                 : <Slider label="Max moves" value={arMax} max={7} color="var(--rzp)" onChange={setArMax}/>}
-              <Check on={arBefore} onChange={setArBefore} help="arNiss">NISS before step</Check>
-              <Check on={arDuring} onChange={setArDuring}>NISS during step</Check>
+              <Check on={arBefore} onChange={setArBefore} help="arNiss">NISS before</Check>
+              <Check on={arDuring} onChange={setArDuring}>NISS during</Check>
             </Stage>
           </Branch>}
           {M.wa && <Branch name="wrong-axis" on={wrongAxis} setOn={setWrongAxis}
@@ -1772,7 +1773,7 @@ export default function DRFinderPlus(){
           </Branch>}
           <Stage k="dr" name="DR">
             <Slider label="Max moves" value={drMax} max={12} color="var(--dr)" onChange={setDR}/>
-            <Opener label="Details" count={[drPerOn && (drPerSame ? drPer : 'by route') + ' per step', spanOn && 'RZP +' + span]
+            <Opener label="Details" count={[drPerOn && 'step ' + (drPerSame ? drPer : 'by route'), spanOn && 'RZP +' + span]
                       .filter(Boolean).join(', ') || 'off'} onClick={()=>setOpenDrD(true)}/>
             <Opener label="HTR subsets" count={<span className="cnt-s">{(subOn ? subCount + ' moves' : 'moves off') + ', ' + qtCount}</span>}
                     onClick={()=>{ setQtFam('dr'); setDview('sub'); setOpenSub(true); }}/>
@@ -1801,7 +1802,7 @@ export default function DRFinderPlus(){
               ? <Slider label="Moves in step" value={xsRzpS} max={2} color="var(--rzp)" plus onChange={setXsRzpS} show={byDrm(xsRzpDrm) ? () => 'by DRM' : undefined}/>
               : <Slider label="Max moves" value={xsRzp} max={4} color="var(--rzp)" onChange={setXsRzp} show={byDrm(xsRzpDrm) ? () => 'by DRM' : undefined}/>}
             </div>
-            <div className={xsOnR ? '' : 'dis'}><Check on={xsRzpNiss} onChange={setXsRzpNiss}>NISS during step</Check></div>
+            <div className={xsOnR ? '' : 'dis'}><Check on={xsRzpNiss} onChange={setXsRzpNiss}>NISS during</Check></div>
             <Opener label="Triggers" onClick={()=>setOpenXsT(true)}
                     count={<>{(xsTrgE.filter(Boolean).length + xsFeE.filter(Boolean).length) + '/' + (xsTrgE.length + xsFeE.length)}{drmNote(xsRzpDrm)}</>}/>
             </div>
@@ -1829,12 +1830,12 @@ export default function DRFinderPlus(){
           </Stage>
           <Stage k="dr" name="DR">
             <Seg small value={xsFixMode} onChange={setXsFixMode}
-                 options={[['len','max moves'],['plus','shortest +n']]}/>
+                 options={[['len','max'],['plus','shortest +n']]}/>
             {xsFixMode === 'len'
               ? <Slider label="Max moves" value={xsFixLen} max={7} color="var(--dr)" onChange={v=>setXsFixLen(Math.max(3, v))}/>
               : <>
                   <Slider label="Moves over the shortest" value={xsFixPlus} max={2} color="var(--dr)" plus onChange={setXsFixPlus}/>
-                  <Check on={xsFixSep} onChange={setXsFixSep} help="perSide">Shortest per side (NISS)</Check>
+                  <Check on={xsFixSep} onChange={setXsFixSep} help="perSide">Per side (NISS)</Check>
                 </>}
             {qtOpener('xs')}
           </Stage>
@@ -1857,7 +1858,7 @@ export default function DRFinderPlus(){
                   open={zcOpenS} onOpen={()=>setZcOpenS(v=>!v)}>
             <Stage k="eo" name="Shiftable EO">
               <Slider label="Max moves" value={zcSh} max={2} color="var(--eo)" onChange={setZcSh}/>
-              <Check on={zcShNiss} onChange={setZcShNiss}>NISS during step</Check>
+              <Check on={zcShNiss} onChange={setZcShNiss}>NISS during</Check>
             </Stage>
             <RzpStage r={zcRS} eoTop={zcSh} wMax={4} onTrg={()=>setOpenTrg('zcs')} onNiss={()=>setOpenNiss('zcs')}/>
           </Branch>}
@@ -1873,12 +1874,12 @@ export default function DRFinderPlus(){
           </Stage>
           <Stage k="dr" name="DR">
             <Seg small value={zcDrMode} onChange={setZcDrMode}
-                 options={[['len','max moves'],['plus','shortest +n']]}/>
+                 options={[['len','max'],['plus','shortest +n']]}/>
             {zcDrMode === 'len'
               ? <Slider label="Max moves" value={zcDrLen} max={8} color="var(--dr)" onChange={v=>setZcDrLen(Math.max(1, v))}/>
               : <>
                   <Slider label="Moves over the shortest" value={zcDrPlus} max={2} color="var(--dr)" plus onChange={setZcDrPlus}/>
-                  <Check on={zcDrSep} onChange={setZcDrSep} help="perSide">Shortest per side (NISS)</Check>
+                  <Check on={zcDrSep} onChange={setZcDrSep} help="perSide">Per side (NISS)</Check>
                   <Check on={zcDrTrig} onChange={setZcDrTrig} help="zcTrig">Prefer triggers</Check>
                 </>}
             {qtOpener('zc')}
@@ -1902,7 +1903,7 @@ export default function DRFinderPlus(){
                   open={psOpenZ} onOpen={()=>setPsOpenZ(v=>!v)}>
             <Stage k="eo" name="EO-0s8d">
               <Slider label="Max moves" value={psEo0} max={2} color="var(--eo)" onChange={setPsEo0}/>
-              <Check on={psNiss0} onChange={setPsNiss0}>NISS during step</Check>
+              <Check on={psNiss0} onChange={setPsNiss0}>NISS during</Check>
             </Stage>
             <RzpStage r={psRZ} eoTop={psEo0} wMax={4} onTrg={()=>setOpenTrg('psz')} onNiss={()=>setOpenNiss('psz')}/>
           </Branch>}
@@ -1913,7 +1914,7 @@ export default function DRFinderPlus(){
           </Stage>
           <Stage k="dr" name="DR">
             <Seg small value={psFixMode} onChange={setPsFixMode}
-                 options={[['len','max moves'],['plus','shortest +n']]}/>
+                 options={[['len','max'],['plus','shortest +n']]}/>
             {psFixMode === 'len'
               ? <Slider label="Max moves" value={psFixLen} max={12} color="var(--dr)" onChange={v=>setPsFixLen(Math.max(4, v))}/>
               : <Slider label="Moves over the shortest" value={psFixPlus} max={6} color="var(--dr)" plus onChange={setPsFixPlus}/>}
@@ -2069,8 +2070,8 @@ export default function DRFinderPlus(){
               <div className="prow"><span>Comment mark</span>
                 <input type="text" className="pin" value={pref.mark} maxLength={4} aria-label="Comment mark"
                        onChange={e=>setR({ mark: e.target.value })}/></div>
-              <Check on={pref.markSp !== false} onChange={v=>setR({ markSp: v })}>Space after the mark</Check>
-              <Check on={pref.comma !== false} onChange={v=>setR({ comma: v })} help="comma">Commas between the parts</Check>
+              <Check on={pref.markSp !== false} onChange={v=>setR({ markSp: v })}>Space after mark</Check>
+              <Check on={pref.comma !== false} onChange={v=>setR({ comma: v })} help="comma">Commas between parts</Check>
               <Check on={!!pref.lower} onChange={v=>setR({ lower: v })}>Lower-case labels</Check>
             </PSec>
 
@@ -2088,13 +2089,13 @@ export default function DRFinderPlus(){
               <div className="prow"><span className="chk-l"><span>Empty step</span><Help k="empty" name="Empty step"/></span>
                 <input type="text" className="pin" value={pref.empty == null ? '.' : pref.empty} maxLength={4}
                        aria-label="Empty step" onChange={e=>setR({ empty: e.target.value })}/></div>
-              <Check on={pref.rzpOwn !== false} onChange={v=>setR({ rzpOwn: v })} help="rzpOwn">RZP on its own line</Check>
+              <Check on={pref.rzpOwn !== false} onChange={v=>setR({ rzpOwn: v })} help="rzpOwn">RZP on own line</Check>
               <div className={'sub-set' + (pref.rzpOwn !== false ? ' dis' : '')}>
-                <Check on={!!pref.rzpComma} onChange={v=>setR({ rzpComma: v })} help="rzpComma">Comma after the RZP</Check></div>
+                <Check on={!!pref.rzpComma} onChange={v=>setR({ rzpComma: v })} help="rzpComma">Comma after RZP</Check></div>
               <div className={'sub-set prow' + (pref.rzpOwn !== false ? '' : ' dis')}><span>Named</span>
                 <Seg small raw inline value={pref.rzpLab || 'rzp'} onChange={v=>setR({ rzpLab: v })}
                      options={[['cls','DR-4c4e'],['rzp','RZP'],['rzpcls','RZP 4c4e']]}/></div>
-              <Check on={pref.htrLine} onChange={v=>setR({ htrLine: v })} help="htrLine">Split the finish at HTR</Check>
+              <Check on={pref.htrLine} onChange={v=>setR({ htrLine: v })} help="htrLine">Split finish at HTR</Check>
               <div className="prow"><span>Last line</span>
                 <Seg small raw inline value={pref.finLab === 'solved' ? 'solved' : 'finish'} onChange={v=>setR({ finLab: v })}
                      options={[['finish','finish'],['solved','solved']]}/></div>
@@ -2107,7 +2108,7 @@ export default function DRFinderPlus(){
                   <Seg small raw value={pref[k] || 'off'} onChange={v=>setR({ [k]: v }, prevS === smp ? null : smp)}
                        options={[['off','off'],['ax',ax],['axis',ax + '-axis'],['paren','(' + ax + ')']]}/>
                   {k === 'axSEO' && <div className={'sub-set' + (pref.axSEO && pref.axSEO !== 'off' ? '' : ' dis')}>
-                    <Check on={pref.seoSlice !== false} onChange={v=>setR({ seoSlice: v }, 'xs')}>Write the slice (E-slice)</Check></div>}
+                    <Check on={pref.seoSlice !== false} onChange={v=>setR({ seoSlice: v }, 'xs')}>Slice name (E-slice)</Check></div>}
                   {k === 'axSH' && <div className={'sub-set prow' + (pref.axSH && pref.axSH !== 'off' ? '' : ' dis')}><span>Axes</span>
                     <Seg small raw inline value={pref.shAxW || 'both'} onChange={v=>setR({ shAxW: v }, 'sh')}
                          options={[['both','RL\u2192FB'],['from','RL'],['to','FB']]}/></div>}
@@ -2115,29 +2116,29 @@ export default function DRFinderPlus(){
             </PSec>
 
             <PSec title="EO lines">
-              <Check on={pref.seoXsYd !== false} onChange={v=>setR({ seoXsYd: v }, 'xs')}>Slice EO: write the EO-XsYd</Check>
+              <Check on={pref.seoXsYd !== false} onChange={v=>setR({ seoXsYd: v }, 'xs')}>Slice EO: EO-XsYd</Check>
               <div className="prow col"><span>Shiftable EO</span>
                 <Seg small raw value={pref.shLab || 'xs'} onChange={v=>setR({ shLab: v }, 'sh')}
                      options={[['xs','EO-XsXd'],['name','Shiftable EO'],['both','Shiftable EO (EO-XsXd)']]}/></div>
               <div className={pref.rzpOwn !== false && pref.rzpLab !== 'rzp' ? '' : 'dis'}
                    title="Shows on an RZP line of its own, named by its class">
-                <Check on={pref.zeroF} onChange={v=>setR({ zeroF: v }, 'ef')} help="zeroF">EO-free: write 0fs / 0fd</Check></div>
-              <Check on={pref.efTrgName !== false} onChange={v=>setR({ efTrgName: v }, 'ef')} help="efTrgName">EO-free: write the trigger</Check>
+                <Check on={pref.zeroF} onChange={v=>setR({ zeroF: v }, 'ef')} help="zeroF">EO-free: 0fs / 0fd</Check></div>
+              <Check on={pref.efTrgName !== false} onChange={v=>setR({ efTrgName: v }, 'ef')} help="efTrgName">EO-free: trigger name</Check>
               <p className="fam-ex"><code>{eoLabel('EO (UD)', pref)}</code><br/><code>{eoLabel('sEO 0s4d (FB, E-slice)', pref)}</code><br/><code>{eoLabel('EO-2s2d (RL\u2192FB)', pref)}</code></p>
             </PSec>
 
             <PSec title="DR lines">
               <Seg small value={pref.drWord || 'space'} onChange={v=>setR({ drWord: v })}
                    options={[['space','DR 4b2 2e'],['dr','DR'],['sub','HTR subset'],['both','both']]}/>
-              <Check on={!!pref.drAx} onChange={v=>setR({ drAx: v })}>Write the DR axis</Check>
-              <Check on={!!pref.drNoE} onChange={v=>setR({ drNoE: v })}>Leave out the edges</Check>
-              <Check on={pref.fixName === true} onChange={v=>setR({ fixName: v }, 'xs')} help="fixName">DR-Xs: write "slice fix"</Check>
+              <Check on={!!pref.drAx} onChange={v=>setR({ drAx: v })}>DR axis</Check>
+              <Check on={!!pref.drNoE} onChange={v=>setR({ drNoE: v })}>No edge count</Check>
+              <Check on={pref.fixName === true} onChange={v=>setR({ fixName: v }, 'xs')} help="fixName">DR-Xs: "slice fix"</Check>
               <p className="fam-ex"><code>{drLabel('DR (FB, 4a1,4e)', pref)}</code></p>
             </PSec>
 
             <PSec title={nmT('DR-Xs, pseudo DR and DR-0cXe lines')}>
-              <Check on={pref.famSub !== false} onChange={v=>setR({ famSub: v }, prevS === 'ps' || prevS === 'sh' ? null : 'xs')}>Write the HTR subset</Check>
-              <Check on={!!pref.famCF} onChange={v=>setR({ famCF: v }, prevS === 'ps' || prevS === 'sh' ? null : 'xs')} help="cf">Write the color and face</Check>
+              <Check on={pref.famSub !== false} onChange={v=>setR({ famSub: v }, prevS === 'ps' || prevS === 'sh' ? null : 'xs')}>HTR subset</Check>
+              <Check on={!!pref.famCF} onChange={v=>setR({ famCF: v }, prevS === 'ps' || prevS === 'sh' ? null : 'xs')} help="cf">Colour and face</Check>
               <div className={'prow' + (pref.famSub === false ? ' dis' : '')}><span>{nmT('DR-Xs')}</span>
                 <Seg small inline value={pref.xsStyle === 'short' ? 'short' : 'name'} onChange={v=>setR({ xsStyle: v }, 'xs')}
                      options={[['name','DR-1s' + sepOf(pref) + '4b2'],['short','4b2-1s']]}/></div>
@@ -2147,8 +2148,8 @@ export default function DRFinderPlus(){
 
             <PSec title="Layout">
               <Check on={!!pref.scrLine} onChange={v=>setR({ scrLine: v })}>Scramble in Copy recon</Check>
-              <Check on={pref.align} onChange={v=>setR({ align: v })}>Line up the comments</Check>
-              <Check on={pref.full} onChange={v=>setR({ full: v })}>Add the whole solution</Check>
+              <Check on={pref.align} onChange={v=>setR({ align: v })}>Align comments</Check>
+              <Check on={pref.full} onChange={v=>setR({ full: v })}>Whole solution line</Check>
               <div className={'sub-set' + (pref.full ? '' : ' dis')}>
                 <Check on={pref.fullCount} onChange={v=>setR({ fullCount: v })}>with its move count</Check></div>
             </PSec>
@@ -2174,19 +2175,19 @@ export default function DRFinderPlus(){
                      options={[['auto','auto'],['side','side by side'],['stack','one column']]}/></div>
             </PSec>
             <PSec title="Best solutions">
-              <Check on={pref.others !== false} onChange={v=>setPref({ others: v })} help="others">Show the other solutions</Check>
-              <Check on={!!pref.best2} onChange={v=>setPref({ best2: v })} help="best2">Two columns on wide screens</Check>
+              <Check on={pref.others !== false} onChange={v=>setPref({ others: v })} help="others">Other solutions</Check>
+              <Check on={!!pref.best2} onChange={v=>setPref({ best2: v })} help="best2">Two columns (wide screens)</Check>
               <Check on={pref.solLine !== false} onChange={v=>setPref({ solLine: v })} help="solLine">Solution line and Copy solution</Check>
               <Check on={!!pref.frShow} onChange={v=>setPref({ frShow: v })} help="frShow">FR subsets in All results</Check>
             </PSec>
             <PSec title="(?) notes">
-              <Check on={pref.helpOn !== false} onChange={v=>setPref({ helpOn: v })}>Show (?) notes</Check>
+              <Check on={pref.helpOn !== false} onChange={v=>setPref({ helpOn: v })}>(?) notes</Check>
               <div className={'prow' + (pref.helpOn !== false ? '' : ' dis')}><span>Language</span>
                 <Seg small raw inline value={pref.helpLang === 'ja' ? 'ja' : 'en'} onChange={v=>setPref({ helpLang: v })}
                      options={[['en','English'],['ja','日本語']]}/></div>
             </PSec>
             <PSec title="Cube net">
-              <Check on={!!pref.net} onChange={v=>setPref({ net: v })}>Show the cube net</Check>
+              <Check on={!!pref.net} onChange={v=>setPref({ net: v })}>Cube net</Check>
               <div className="prow"><span>Colours</span>
                 <button type="button" className="ghost" onClick={()=>setPref({ faceCol: { ...PREF_DEF.faceCol } })}>Default</button></div>
               {'UFRLBD'.split('').map(fc => {
@@ -2223,7 +2224,7 @@ export default function DRFinderPlus(){
                 </span></div>
             </PSec>
             <PSec title="Step limits">
-              <Check on={!!pref.limPlus} onChange={v=>setPref({ limPlus: v })} help="limPlus">One more move on every step limit</Check>
+              <Check on={!!pref.limPlus} onChange={v=>setPref({ limPlus: v })} help="limPlus">+1 on every step limit</Check>
             </PSec>
             <PSec title="After a change">
               <Check on={pref.askRe !== false} onChange={v=>setPref({ askRe: v })} help="askRe">Ask to search again</Check>
@@ -2295,8 +2296,8 @@ export default function DRFinderPlus(){
                                color="var(--eo)" onChange={eoD.setPairMax}/>}
             <div className="nis-sec"/>
             <div className={eoD.niss ? '' : 'dis'}>
-              <Check on={eoD.n68[6]} onChange={v=>eoD.setN68({ ...eoD.n68, 6: v })} help="niss6">NISS EO with a 6-edge inverse part</Check>
-              <Check on={eoD.n68[8]} onChange={v=>eoD.setN68({ ...eoD.n68, 8: v })} help="niss8">NISS EO with an 8-edge inverse part</Check>
+              <Check on={eoD.n68[6]} onChange={v=>eoD.setN68({ ...eoD.n68, 6: v })} help="niss6">NISS 6EO</Check>
+              <Check on={eoD.n68[8]} onChange={v=>eoD.setN68({ ...eoD.n68, 8: v })} help="niss8">NISS 8EO</Check>
             </div>
           </div>
         </div>
@@ -2316,15 +2317,15 @@ export default function DRFinderPlus(){
                      n={rzpByN} setN={setRzpByN} during={rzpDuring} setDuring={setRzpDuring}
                      cnt={rzpBy === 'count' ? cntOf({ kind: 'eo', max: eoMax, niss: nissEO, pair: pairEO ? pairEOMax : 0, n68: niss68 }) : null}/>
             <div className="nis-sec"/>
-            <Check on={armSw} onChange={setArmSw} help="armSw">Switch by ARM + pairs</Check>
+            <Check on={armSw} onChange={setArmSw} help="armSw">ARM + pairs switch</Check>
             <div className={'prow' + (armSw ? '' : ' dis')}><span>Rule</span>
               <Seg small value={armMode} options={[['sub7','sub-7 rate'],['table','table'],['custom','custom']]}
                    onChange={m => { if(m === 'custom' && !Object.keys(armThr).length && A)
                        setArmThr(armThr30);          // the custom rule starts from sub-7 rate 30 %
                      setArmMode(m); }}/></div>
-            <div className={'prow' + (armSw && armMode === 'sub7' ? '' : ' dis')}><span className="chk-l"><span>Sub-7 at least</span><Help k="armPct" name="Sub-7 at least"/></span>
+            <div className={'prow' + (armSw && armMode === 'sub7' ? '' : ' dis')}><span className="chk-l"><span>Min sub-7</span><Help k="armPct" name="Min sub-7"/></span>
               <span className="zrow">
-                <input type="range" min={0} max={100} step={5} aria-label="Sub-7 at least"
+                <input type="range" min={0} max={100} step={5} aria-label="Min sub-7"
                        value={armPct} onChange={e=>setArmPct(+e.target.value)}/>
                 <span className="zval">{armPct}%</span>
               </span></div>
@@ -2467,9 +2468,9 @@ export default function DRFinderPlus(){
                 ? nmT('Every quarter turn from the ' + QT_FAM_NAME[qtFam] + ' on, against its own subset (the slices, layer turns and triggers not counted). The table is shared by all DR types.')
                 : 'The quarter turns after the DR, against the DR\'s subset. The table is shared by all DR types.'}</p>
             </>}
-            {dr && <div className="dsec-hd"><span>move limits<Help k="sub" name="HTR subset limits"/></span>
+            {dr && <div className="dsec-hd"><span>Moves<Help k="sub" name="HTR subset limits"/></span>
               <Switch on={subOn} onChange={setSubOn} label="HTR subset limits"/></div>}
-            <div className="dsec-hd hq-all"><span>QT limits, all<Help k="qtLim" name="QT limits"/></span>
+            <div className="dsec-hd hq-all"><span>QT, all<Help k="qtLim" name="QT limits"/></span>
               <Seg small value={qtAll} onChange={v=>setQtSub(qtSetAll(v))} options={QT_OPT}/></div>
             <div className="hq">
               <div className={'hq-row hd' + (dr ? '' : ' qo')}><span>HTR subset</span>{dr && <span>moves</span>}<span>QT</span></div>
@@ -2520,7 +2521,7 @@ export default function DRFinderPlus(){
           </div>
           <div className="modal-body pref det">
             <section>
-              <div className="dsec-hd"><h3 className="chk-l">Max moves per step<Help k="drPer" name="Max moves per step"/></h3><Switch on={drPerOn} onChange={setDrPerOn} label="Max moves per step"/></div>
+              <div className="dsec-hd"><h3 className="chk-l">Step limit<Help k="drPer" name="Step limit"/></h3><Switch on={drPerOn} onChange={setDrPerOn} label="Step limit"/></div>
               <div className={drPerOn ? '' : 'dis'}>
                 <Seg small value={drPerSame ? 'same' : 'each'} onChange={k=>{
                        if(k === 'each' && drPerSame) setDrPerR({ edh: drPer, ar: drPer, wa: drPer, ef: drPer });
@@ -2611,13 +2612,13 @@ export default function DRFinderPlus(){
           <div className="modal-body">
             <div className="dsec-hd"><h3 className="chk-l">NISS slice EO</h3>
               <Switch on={xsSeoNiss} onChange={setXsSeoNiss} label="NISS slice EO"/></div>
-            <div className={'dsec-hd' + (xsSeoNiss ? '' : ' dis')}><h3 className="chk-l">Own limit for NISS slice EO<Help k="seoNissLim" name="Own limit for NISS slice EO"/></h3>
-              <Switch on={xsSnOn} onChange={setXsSnOn} label="Own limit for NISS slice EO"/></div>
+            <div className={'dsec-hd' + (xsSeoNiss ? '' : ' dis')}><h3 className="chk-l">NISS slice EO limit<Help k="seoNissLim" name="NISS slice EO limit"/></h3>
+              <Switch on={xsSnOn} onChange={setXsSnOn} label="NISS slice EO limit"/></div>
             <div className={xsSeoNiss && xsSnOn ? '' : 'dis'}>
               <Slider label="Max moves" value={xsSn} max={2} color="var(--eo)" onChange={setXsSn} fixed/>
             </div>
-            <div className="dsec-hd"><h3 className="chk-l">Own limit for misoriented slice EO<Help k="seoMisLim" name="Own limit for misoriented slice EO"/></h3>
-              <Switch on={xsSmOn} onChange={setXsSmOn} label="Own limit for misoriented slice EO"/></div>
+            <div className="dsec-hd"><h3 className="chk-l">Misoriented limit<Help k="seoMisLim" name="Misoriented limit"/></h3>
+              <Switch on={xsSmOn} onChange={setXsSmOn} label="Misoriented limit"/></div>
             <div className={xsSmOn ? '' : 'dis'}>
               <Slider label="Max moves" value={xsSm} max={2} color="var(--eo)" onChange={setXsSm} fixed/>
             </div>
@@ -2640,8 +2641,8 @@ export default function DRFinderPlus(){
               <Seg value={spanGet(openSpan).n} onChange={v=>spanSet(openSpan, { n: v })} options={[0, 1, 2, 3].map(n => [n, 'shortest +' + n])}/>
             </div>
             {openSpan === 'ps' && <>
-              <div className="dsec-hd"><h3 className="chk-l">Search from the EO<Help k="psAfter" name="Search from the EO"/></h3>
-                <Switch on={psAfter > 0} onChange={v=>setPsAfter(v ? 7 : 0)} label="Search from the EO"/></div>
+              <div className="dsec-hd"><h3 className="chk-l">From EO<Help k="psAfter" name="From EO"/></h3>
+                <Switch on={psAfter > 0} onChange={v=>setPsAfter(v ? 7 : 0)} label="From EO"/></div>
               <div className={psAfter > 0 ? '' : 'dis'}>
                 <Slider label="Moves after the EO" value={psAfter || 7} max={9} min={1} color="var(--dr)" plus onChange={setPsAfter}/>
               </div></>}

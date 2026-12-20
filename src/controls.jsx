@@ -175,16 +175,16 @@ export const HELP = {
   zcTrig: ["Prefer DR steps that end in a DR-0cXe trigger (any face, any direction), even when a solution without one is shorter.", "0c2e: R U2 F2 U2 R, R D2 F2 D2 R, R U2 B2 D2 L, R D2 B2 U2 L (and R F2 U2 F2 R ...)\n0c4e: R U2 D2 L, R F2 B2 L\n0c8e: R U2 D2 F2 B2 R, R F2 B2 U2 D2 R"],
   eoDet: ["FB-type EO: set a separate move limit for EOs that end with opposite quarter turns (F B and the like)."],
   qtLim: ['The most quarter turns a finish after the DR may use, by HTR subset: the least the subset needs, that +2, or any. Shared by every DR type.'],
-  drPer: ['The DR step\'s own limit: at most this many moves from the end of the RZP to the DR, on top of the whole solution\'s Max moves. A DR with a long RZP and a short DR step and one with a short RZP and a long DR step are told apart.'],
+  drPer: ['The DR step\'s own limit: at most this many moves from the end of the RZP to the DR, on top of Max moves (the whole solution). A DR with a long RZP and a short DR step and one with a short RZP and a long DR step are told apart.'],
   niss6: ['NISS EOs whose inverse part solves 6 bad edges (the normal part leaves 6 on the EO axis). Off: these EOs are not used. Only EOs with moves on both sides are affected.', 'F (F R2 B), R F (B U2 F)'],
   niss8: ['NISS EOs whose inverse part solves 8 bad edges (the normal part leaves 8 on the EO axis). Off: these EOs are not used. Only EOs with moves on both sides are affected.', 'F (U2 F B), U F (F U B)'],
-  rzp: ['From the end of the EO to the trigger. "whole solution" limits the moves up to the end of the RZP, "per step" only the RZP\'s own moves.'],
+  rzp: ['From the end of the EO to the trigger. "total" limits the moves of the whole solution up to the end of the RZP, "step" only the RZP\'s own moves.'],
   rzpBefore: ['Allow the RZP to start on the other side from the one the EO ended on.'],
   during: ['Allow the moves of this step to be split between the normal and inverse sides.'],
   wa: ['Start from an EO on another axis than the DR\'s (wrong-axis EO); a wrong-axis trigger (R, R U L, R U R) then makes the DR.'],
   ef: ['Start from an EOM (an edge state that no axis has oriented); the RZP ends with an EO-free trigger, which makes the EO and the DR together.'],
   eom: ['The moves until the EOM, an EO-XsYd that one of the selected EO-free triggers can finish.'],
-  dr: ['Max moves of the DR, whole solution. Details: HTR subset limits, DR-breaking finishes and From one RZP.'],
+  dr: ['Max moves of the DR, counted on the whole solution. Details: Step limit and From one RZP. HTR subsets: move and QT limits by subset. DR-breaking: finishes that leave the DR.'],
   fin: ['Max moves: the longest whole solution shown in Best solutions, shared by every DR family. Details > QT limits: the quarter turns allowed in the finish, per HTR subset (min qt = the fewest that subset can have).'],
   sub: ["Set the move limit to keep for each HTR subset."],
   brk: ["Search for finishes after the DR that break the DR."],
@@ -192,7 +192,7 @@ export const HELP = {
          'shortest +1: from an RZP with a 9-move DR, an 11-move DR is not used'],
   seo: ['Start from a slice EO, then RZP-Xs and a trigger make the DR-Xs (as EO → RZP → DR).'],
   seoNiss: ['Allow the slice EO to use both sides.'],
-  rzpDrm: ['Same for all: every trigger takes the RZP stage\'s limit. Per DRM: each DRM (the RZP\'s class, 4c4e, 3c2e, …) takes the stage\'s limit (Same as RZP) or one of its own (By DRM), counted as the RZP stage counts (whole solution or per step). Rows of the same DRM share it.'],
+  rzpDrm: ['Same for all: every trigger takes the RZP stage\'s limit. Per DRM: each DRM (the RZP\'s class, 4c4e, 3c2e, …) takes the stage\'s limit (Same as RZP) or one of its own (By DRM), counted as the RZP stage counts (total or step). Rows of the same DRM share it.'],
   psAfter: ['Besides the search up to Max moves, pseudo DRs are also looked for from every EO (and EO-0s8d) in its range: up to this many more moves, without a quarter turn on the EO axis. These can be longer than Max moves. Each move more takes several times longer.'],
   qtMode: ['from …: the quarter turns of every DR move from the DR type on are held to the limit of its own subset; the slice of a slice fix (R L\'), the layer turns of a pseudo DR (R L U D) and the DR-0cXe trigger (R U2 D2 L) are not counted. after DR: only the finish after the DR, against the DR\'s subset.',
     "4b2-1s (4b2,2e), min qt: (DR moves 1) R L' (DR moves 2) with 2 qt in all"],
@@ -251,7 +251,7 @@ export const HELP_JA = {
   drPer: "DR の段だけの上限です。RZP の終わりから DR までを、この手数以内にします。全体の Max moves とは別に効きます（両方を満たす解だけを使います）。",
   niss6: "inverse 側が 6 本の悪いエッジを揃える NISS EO（normal 側の後に EO 軸の悪いエッジが 6 本残るもの）です。OFF にすると、この EO は使いません。両側に手のある EO だけが対象です。例：F (F R2 B)、R F (B U2 F)",
   niss8: "inverse 側が 8 本の悪いエッジを揃える NISS EO（normal 側の後に EO 軸の悪いエッジが 8 本残るもの）です。OFF にすると、この EO は使いません。両側に手のある EO だけが対象です。例：F (U2 F B)、U F (F U B)",
-  rzp: 'EO の終わりからトリガーまで。whole solution は RZP の終わりまでの解全体の手数、per step は RZP だけの手数を制限します。',
+  rzp: 'EO の終わりからトリガーまで。total は RZP の終わりまでの解全体の手数、step は RZP だけの手数を制限します。',
   rzpBefore: 'EO が終わった側と反対の側から RZP を始めてよいことにします。',
   during: 'この段階の手を normal 側と inverse 側に分けてよいことにします。',
   wa: 'DR と別の軸の EO（wrong-axis EO）から始め、wrong-axis のトリガー（R、R U L、R U R）で DR にします。',
@@ -353,7 +353,7 @@ export function Seg({ value, options, onChange, small, inline, raw }){   // raw:
 }
 export const CountSwitch = ({ step, onSet }) => (
   <Seg small value={step ? 's' : 'w'} onChange={k => onSet(k === 's')}
-       options={[['w', 'whole solution'], ['s', 'per step']]}/>
+       options={[['w', 'total'], ['s', 'step']]}/>
 );
 // A foldable body that opens and closes smoothly (its height eases between 0 and its
 // content's); closed, it stays in the page but cannot be reached.
@@ -432,9 +432,9 @@ export const laneSum = (eo, r) => 'max ' + eo + (r.on ? ' \u00b7 RZP ' + (r.step
 export function NissBox({ before, setBefore, by, setBy, len, setLen, n, setN, during, setDuring, cnt, children }){
   return (
     <div className="nis">
-      <Check on={before} onChange={setBefore} help="rzpBefore">before step</Check>
+      <Check on={before} onChange={setBefore} help="rzpBefore">before</Check>
       <div className={'nis-by' + (before ? '' : ' dis')}>
-        <div className="prow"><span className="chk-l"><span>Decide</span><Help k="rzpBy" name="before step by the EO"/></span>
+        <div className="prow"><span className="chk-l"><span>when</span><Help k="rzpBy" name="before, by the EO"/></span>
           <Seg small value={by} onChange={setBy} options={[['all','always'],['len','EO length'],['count','EO count']]}/></div>
         {by === 'len' && <div className="prow"><span>EO at most</span>
           <Seg small raw value={len} onChange={setLen} options={[0, 1, 2, 3, 4, 5].map(k => [k, String(k)])}/></div>}
@@ -443,7 +443,7 @@ export function NissBox({ before, setBefore, by, setBy, len, setLen, n, setN, du
                  onChange={e => { const v = Math.round(+e.target.value); if(e.target.value !== '' && v >= 1) setN(Math.min(9999, v)); }}/>
             <span className="nis-c">{cnt == null ? '' : 'now ' + cnt}</span></span></div>}
       </div>
-      <Check on={during} onChange={setDuring} help="rzpDuring">during step</Check>
+      <Check on={during} onChange={setDuring} help="rzpDuring">during</Check>
       {children}
     </div>
   );
