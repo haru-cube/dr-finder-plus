@@ -2527,9 +2527,9 @@ export default function DRFinderPlus(){
                        setDrPerSame(k === 'same'); }}
                      options={[['same', 'same for all'], ['each', 'by route']]}/>
                 {drPerSame
-                  ? <Slider label="Moves after the RZP" cap="after the RZP, AR or trigger" value={drPer} max={10} color="var(--dr)" onChange={v=>setDrPer(Math.max(1, v))}/>
-                  : [['edh', 'after the RZP'], ['ar', 'after the AR'], ['wa', 'after the wrong-axis RZP'], ['ef', 'after the EO-free RZP']].map(([k, l]) => (
-                      <Slider key={k} label={'Moves ' + l} cap={l} value={drPerR[k]} max={10} color="var(--dr)"
+                  ? <Slider label="Max moves from RZP" cap="from RZP" value={drPer} max={10} color="var(--dr)" onChange={v=>setDrPer(Math.max(1, v))}/>
+                  : [['edh', 'from RZP'], ['ar', 'from AR'], ['wa', 'from wrong-axis RZP'], ['ef', 'from EO-free RZP']].map(([k, l]) => (
+                      <Slider key={k} label={'Max moves ' + l} cap={l} value={drPerR[k]} max={10} color="var(--dr)"
                               onChange={v=>setDrPerR(o=>({ ...o, [k]: Math.max(1, v) }))}/>))}
               </div>
             </section>
