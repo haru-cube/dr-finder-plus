@@ -4160,11 +4160,21 @@ const EOFREE = [
 // every written form of a row's triggers (all orientations and mirrors, and the orders
 // of commuting moves) -> the row; EOFREE_ROWS_OF keeps every row a form belongs to
 const EOFREE_ROWS_OF = new Map();
-// form -> (row -> the trigger of that row it is a form of), for the recon's trigger name
+// a trigger with its first and its last quarter turn either way: R' F is R F with an R2 in
+// front of it, and the last turn's direction only changes the DR by a half turn
+function dirForms(mv){
+  const flip = (a, k) => a.map((m, j) => j === k && C.MOVE_AMT[m] !== 2 ? C.mkMove(m[0], 4 - C.MOVE_AMT[m]) : m);
+  const e = mv.length - 1, f = flip(mv, 0);
+  return [mv, f, flip(mv, e), flip(f, e)];
+}
+// form -> (row -> the triggers of that row it is a form of: R F U' L and R U' F L differ only
+// in their first and last directions), for the switches and the recon's trigger name
 const EOFREE_T_OF = new Map();
 const EOFREE_SET = (() => {
   const set = new Map();
-  EOFREE.forEach((row, i) => { for(const t of row.t){
+  // first the triggers as written, then with their first / last turn the other way, so a
+  // spelling is named after the trigger written that way
+  for(const other of [false, true]) EOFREE.forEach((row, i) => { for(const t of row.t){
     const base = t.split(' ');
     for(const sy of SYMS){
       const mv = base.map(m => {
@@ -4172,13 +4182,14 @@ const EOFREE_SET = (() => {
         if(sy.mirror && amt !== 2) amt = 4 - amt;
         return C.mkMove(sy.map[m[0]], amt);
       });
-      for(const f of commutedForms(mv)){
+      for(const f of (other ? dirForms(mv).slice(1) : [mv]).flatMap(commutedForms)){
         set.set(f, row);
         if(!EOFREE_ROWS_OF.has(f)) EOFREE_ROWS_OF.set(f, new Set());
         EOFREE_ROWS_OF.get(f).add(i);
         // which of the row's triggers (as the table writes it) this form is
         if(!EOFREE_T_OF.has(f)) EOFREE_T_OF.set(f, new Map());
-        if(!EOFREE_T_OF.get(f).has(i)) EOFREE_T_OF.get(f).set(i, t);
+        const ts = EOFREE_T_OF.get(f); if(!ts.has(i)) ts.set(i, []);
+        if(!ts.get(i).includes(t)) ts.get(i).push(t);
       }
     }
   } });
@@ -4682,7 +4693,48 @@ function drmKey(cls){ const m = String(cls == null ? '' : cls).match(/\d+c\d+e/g
 // a limit of the whole class first (an EO-free class with its fs and fd: '2c2e 0fs 1fd'), else the DRM's
 function rzL(map, cls, base){ if(!map) return base; if(cls != null && map[cls] != null) return map[cls];
   const k = drmKey(cls); return k && map[k] != null ? map[k] : base; }
+// Neighbours on opposite faces commute, and the search writes them in one fixed order.  With
+// the quarter turn first (D2 U -> U D2) every stage ends on its quarter turn and the half
+// turn opens the next stage.  Only a trigger's own first move has to stand behind the half
+// turn in front of it (R L2 F' R -> L2 R F' R), so where the other order spells a trigger at
+// the end of the side that order is read too (other: is it worth reading? - given that end,
+// and the move the turn is swapped with).
+function sideOrders(seq, other){
+  const q = m => C.MOVE_AMT[m] !== 2, s = seq.slice(), at = [];
+  for(let p = 0; p + 2 < s.length; p++){
+    const a = s[p], b = s[p + 1];
+    if(OPP[a[0]] !== b[0] || !(q(a) || q(b))) continue;
+    if(!q(a)){ s[p] = b; s[p + 1] = a; }
+    at.push(p);
+  }
+  const out = [s];
+  for(const p of at) if(other([s[p], ...s.slice(p + 2)].join(' '), s[p + 1])){
+    const t = s.slice(); t[p] = s[p + 1]; t[p + 1] = s[p]; out.push(t); }
+  return out;
+}
+// the best reading (shortest first step, then shortest RZP) over the orders of both sides;
+// the row's own order stays where it reads as short, or through another route.  read(nm, im)
+// gives a reading or null, by(r) its [first step, RZP, route]
+function bestOrder(nm, im, other, read, by){
+  let best = null, bk = null;
+  const N = sideOrders(nm, other), I = sideOrders(im, other);
+  for(const n of N) for(const i of I){
+    const r = read(n, i); if(!r) continue;
+    const k = by(r);
+    if(!best || k[0] < bk[0] || (k[0] === bk[0] && k[1] < bk[1])){ best = r; bk = k; }
+  }
+  if(best){ const r = read(nm, im), k = r && by(r); if(r && (k[2] !== bk[2] || (k[0] === bk[0] && k[1] === bk[1]))) return r; }
+  return best;
+}
 function route(nm, im, drAxis, lim, X0){
+  if(!X0) return routeAs(nm, im, drAxis, lim, X0);
+  const l = lim || {}, G = triggerGroups(l.triggers || null);
+  const ef = k => { const rows = EOFREE_ROWS_OF.get(k); return !!rows && (!l.efTrg || [...rows].some(i => l.efTrg[i])); };
+  return bestOrder(nm, im, k => (l.edh !== false && G.has(k)) || (l.wrongAxis !== false && WA_SPELL_LEN.has(k)) || (!!l.eoFree && ef(k)),
+    (n, i) => { const r = routeAs(n, i, drAxis, lim, X0);
+                return r && Object.assign(r, { nm: r.nm || n, im: r.im || i }); }, r => [r.eo, r.mid, r.kind]);
+}
+function routeAs(nm, im, drAxis, lim, X0){
   let L = Object.assign({}, LIMITS, lim || {});
   const perp = [0, 1, 2].filter(a => a !== drAxis);
   const total = nm.length + im.length;
@@ -4775,10 +4827,11 @@ function route(nm, im, drAxis, lim, X0){
     // The trigger closes the side that is played last; either side may carry it.  The
     // labels are read on that side's own cube (the inverse side sees the inverse state),
     // since the EO label pair is not NISS invariant (the RZP class itself is).
-    let found = null;
-    for(let tl = 4; tl >= 1 && !found; tl--)
+    const reads = [];
+    // the longest RZP the limits can allow: a longer one needs no look at the cube
+    const rzTop = (SF ? L.efEom : 0) + Math.max(SF ? L.efRzpS : L.efRzp, ...Object.values(L.efRzpDrm || {}).filter(v => v != null));
+    for(let tl = 4; tl >= 1; tl--)
       for(const side of [0, 1]){
-        if(found) break;
         const endN = nm.length, endI = im.length;
         if((side ? endI : endN) < tl) continue;
         const cutN = side ? endN : endN - tl, cutI = side ? endI - tl : endI;
@@ -4786,10 +4839,10 @@ function route(nm, im, drAxis, lim, X0){
         if(!only) continue;
         // a trigger turned off on its own (L.efTOff: 'row|trigger') does not count, though its row is on
         if(L.efTOff && L.efTOff.length){ const tn0 = EOFREE_T_OF.get((side ? im.slice(cutI) : nm.slice(cutN)).join(' '));
-          only = new Set([...only].filter(i => !(tn0 && L.efTOff.includes(i + '|' + tn0.get(i)))));
+          only = new Set([...only].filter(i => !(tn0 && tn0.get(i).every(t => L.efTOff.includes(i + '|' + t)))));
           if(!only.size) continue; }
         const pos = [lastOff(nm, cutN), lastOff(im, cutI)];
-        if(pos[0] + pos[1] >= total) continue;
+        if(pos[0] + pos[1] >= total || pos[0] + pos[1] > rzTop) continue;
         const sAt = stateAt(pos[0], pos[1]), sT = side ? S.invert(sAt) : sAt;
         const lab = [eomLabel(sT, perp2[0], drAxis), eomLabel(sT, perp2[1], drAxis)];
         // the whole RZP class, fs and fd included (both NISS and axis invariant)
@@ -4797,9 +4850,10 @@ function route(nm, im, drAxis, lim, X0){
         const ri = eofreeRow(lab[0], lab[1], L.efTrg, m.c + 'c' + m.e + 'e ' + efFsFd(sAt, drAxis), only);
         if(ri >= 0){ const tail = (side ? im.slice(cutI) : nm.slice(cutN)).join(' ');
           const tn = EOFREE_T_OF.get(tail);
-          found = { row: EOFREE[ri], pos, len: pos[0] + pos[1], side, lab, trig: (tn && tn.get(ri)) || EOFREE[ri].t[0] }; }
+          reads.push({ row: EOFREE[ri], pos, len: pos[0] + pos[1], side, lab,
+                       trig: (tn && tn.get(ri).find(t => !(L.efTOff || []).includes(ri + '|' + t))) || EOFREE[ri].t[0] }); }
       }
-    if(found && (SF || found.len <= rzL(L.efRzpDrm, efFull(found.row.rzp), L.efRzp)) && drFits(found.len, 'ef')){
+    for(const found of reads) if((SF || found.len <= rzL(L.efRzpDrm, efFull(found.row.rzp), L.efRzp)) && drFits(found.len, 'ef')){
       // The EOM is the EO-XsYd of one of the two axes off the DR axis.  The moves from the
       // EOM to the RZP are that axis's EO moves, which leave its label as it is, so the EOM
       // ends - like an EO - at the last quarter turn on that axis before the RZP, on each
@@ -5512,6 +5566,11 @@ function xsY(st, d, e){
   return n;
 }
 function xsRead(x, scramble, lim){
+  // (two opposite quarter turns too: a slice EO of one move can be either of R L)
+  const T = xsTriggerMap((lim || {}).trg, (lim || {}).feTrg);
+  return bestOrder(x.nm, x.im, (k, m) => T.map.has(k) || C.MOVE_AMT[m] !== 2, (nm, im) => xsReadAs({ ...x, nm, im }, scramble, lim), r => [r.eo, r.rzp]);
+}
+function xsReadAs(x, scramble, lim){
   const L = Object.assign({}, XS_DEF, lim || {});
   const type = FE_TYPES[x.goal] || x.type;
   if(!type) return null;
@@ -6207,6 +6266,19 @@ const beforeOK = (ep, mp, S, count) => {
   return beforeOn(S, ep[0] + ep[1], count);
 };
 function psRZP(c, LN, X0){
+  const r0 = psRZPAs(c, LN, X0);
+  if(r0) return r0;
+  // the same solution in another order (see sideOrders), its EO as long as before
+  const G = triggerGroups(psTrgMask(LN.trg));
+  return bestOrder(c.nm, c.im, k => G.has(k), (n, i) => {
+    const nm = rotateStage(n, c.xa), im = rotateStage(i, c.xa);
+    const ep = [Math.max(0, lastQT(nm, c.xa)), Math.max(0, lastQT(im, c.xa))];
+    if(ep[0] + ep[1] !== c.eo) return null;
+    const r = psRZPAs({ ...c, nm, im, ep }, LN, X0);
+    return r && { ...r, nm, im, ep };
+  }, r => [0, r.mt]);
+}
+function psRZPAs(c, LN, X0){
   const groups = triggerGroups(psTrgMask(LN.trg));
   const end = [c.nm.length, c.im.length];
   const keep = [c.Lb, c.a];                       // keep axis: normal side, inverse side
@@ -6384,7 +6456,7 @@ function pseudoRoute(list, lim, scramble){
       const L = psLane(LN, c.k);
       if(!L.rzpOn){ keep.push(c); continue; }
       const r = psRZP(c, { ...LN, ...L }, X0);
-      if(r){ c.rz = r; keep.push(c); }
+      if(r){ if(r.nm){ c.nm = r.nm; c.im = r.im; c.ep = r.ep; } c.rz = r; keep.push(c); }
     }
     cands.length = 0; cands.push(...keep);
   }
@@ -6556,6 +6628,11 @@ function zcRZP(c, a, set, X0){
 }
 // set: { eoN, nissN, pair, shOn, shN, shNiss, eoOn, rzpOn, rzpStep, rzpS, rzp, rzpNiss, trg }
 function zcRead(x, scramble, set){
+  const Gs = [set, ...Object.values(set.lanes || {})].map(l => triggerGroups(l.trg || null));
+  return bestOrder(x.nm, x.im, k => Gs.some(G => G.has(k)), (nm, im) => zcReadAs({ ...x, nm, im }, scramble, set),
+                   r => [r.eo, r.lines.length > 2 ? r.lines[1][2] : r.eo]);
+}
+function zcReadAs(x, scramble, set){
   const X0 = C.applySeq(C.initState(), C.parseScramble(scramble));
   const X = +x.goal.slice(2, -1);
   const node = frameNode(X0, x.nm, x.im);
@@ -7460,6 +7537,12 @@ function verbalise(list, lim, scramble){
     const d0 = describe(x.nm, x.im, x.axis, L2, x.htr, X0);
     if(!d0) continue;
     pend.push({ x, d0, L2 });
+    // EO-free is read first, so a row it takes may read as EDH or wrong-axis DR as well: it
+    // counts there too, or that route's best could be hidden behind it
+    if(d0.kind === 'EO-free'){
+      const L3 = { ...L2, eoFree: false }, d1 = describe(x.nm, x.im, x.axis, L3, x.htr, X0);
+      if(d1) pend.push({ x, d0: d1, L2: L3 });
+    }
   }
   // lim.span: of the DRs read from one RZP (the same moves on each side before the DR
   // line, in the same route), keep only those up to the shortest + span moves
