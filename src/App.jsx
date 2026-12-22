@@ -3,6 +3,7 @@ import { useState, useMemo, useEffect, useRef, Fragment } from "react";
 import { AX, CAP, CSS, LABEL, STOPPED, __scrQ, callEngine, engineWarm, laneOf, scrFill, scrMake, scrQSave, stopEngine } from "./worker.js";
 import { BRK_OPTS, METH_DEF, Branch, BrkOpts, CUBE_COL, Car, CellRange, Check, CountSwitch, CubeNet, DRM_DEF, DrmHd, EO_AX_ROWS, LazyFold, GearIcon, GroupRows, HELP_CFG, Help, LIM_PLUS, NAMES, NAME_OPTS, NissBox, NumIn, Opener, PREF_DEF, PREF_KEYS, PREF_PAGES, PREF_VER, PSec, RECON_SAMPLES, RZP_DEF, ReconPreview, Route, RzpStage, STAGE_C, Seg, Slider, SolCard, Stage, Switch, TRG_DEF_SET, TrgRows, coRead, copyText, drLabel, drmConv, drmKeyOf, drmMap, drmOwnN, drmT, drmTop, eoLabel, famLabel, fixDrm, fixTrg, fxNarrower, nMoves, nissSum, nmT, qtNarrower, reconSample, reconText, sepOf, stageOf, useRzp } from "./controls.jsx";
 import { set__NAMES, set__HELP_CFG, set__LIM_PLUS } from "./controls.jsx";
+import { Chev, Dialog, roveKey, say } from "./controls.jsx";
 // the version shown by the title (and in package.json): raised only for a large change, not for
 // small changes such as a default or a new Settings option
 export const APP_VER = '1.1.1';
@@ -61,6 +62,7 @@ export default function DRFinderPlus(){
     return o; }, [armThrE]);
   // a custom-rule chip being dragged: its key, where it started, how far it has moved, the row under it
   const [armDrag,setArmDrag]=useState(null);
+  const [armSel,setArmSel]=useState(null);   // the chip picked by a tap: it gets Up / Down buttons
   // default trigger set: the rows (length + DRM) of the triggers in the engine's DEF_TRIGGERS
   const TRG_DEF = () => A && A.trgDefault ? A.trgDefault() : TRG.map(t => TRG_DEF_SET.has(t));
   const [trg,setTrg]=useState(TRG_DEF);
@@ -146,6 +148,8 @@ export default function DRFinderPlus(){
   const QT_ROWS = [['0c0,0e'],['0c0,2-8e'],['4a1,4e'],['4a1,0-2e'],['4a2'],['4b2'],['0c3'],['4a3','4b3'],['2c3'],
                    ['0c4'],['4a4','4b4'],['2c4'],['4b5'],['2c5']];
   const [openPref,setOpenPref]=useState(false);
+  const [setFold,setSetFold]=useState(() => { try{ return localStorage.getItem('drfp-setfold') === '1'; }catch(e){ return false; } });   // the settings panel folded (one column only)
+  useEffect(() => { try{ localStorage.setItem('drfp-setfold', setFold ? '1' : '0'); }catch(e){} }, [setFold]);
   const [prefPage,setPrefPage]=useState(null);   // null: the Settings home, or one group
   const [prevS,setPrevS]=useState('edh');         // the Recon preview's sample
   // a Recon setting: when it changes nothing on the sample in the preview, the first sample
@@ -404,6 +408,8 @@ export default function DRFinderPlus(){
   useEffect(() => { try{
     const bg = pref.theme === 'light' ? '#f4f5f7' : '#15171c';
     document.documentElement.style.background = bg; document.body.style.background = bg;
+    document.documentElement.style.colorScheme = pref.theme === 'light' ? 'light' : 'dark';
+    const tc = document.querySelector('meta[name=theme-color]'); if(tc) tc.content = bg;
   }catch(e){} }, [pref.theme]);
   const [lenfOf,setLenfOf]=useState({});
   const [subfOf,setSubfOf]=useState({});        // All results: one HTR subset only, per family
@@ -501,8 +507,7 @@ export default function DRFinderPlus(){
     h_zcRE: RZP_SNAP(), h_zcRS: RZP_SNAP(4), h_psRN: RZP_SNAP(), h_psRZ: RZP_SNAP(4) });   // (EO-0s8d, Shiftable EO: whole RZP up to 4)
   const qtAllOf = v => Object.fromEntries(QT_FAMS.map(f => [f, Object.fromEntries(QT_SUBS.map(n => [n, v]))]));
   const BUILTIN = [
-    ['Beginner', 'EDH only. EO 4 (no FB-type EO), RZP 5 moves (total), triggers of up to 3 moves and R U2 F2 R, '
-       + 'NISS before, switch by sub-7 rate 30%, DR 11, from one RZP +1, min qt.',
+    ['Beginner', 'EDH only',
      () => { const d = defSnap();
        return { ...d, wrongAxis: false, eoFree: false, arOn: false, xsOnR: false, xsCoOn: false,
                 psLaneN: false, psLaneZ: false, zcEoOn: false, zcShOn: false,
@@ -510,9 +515,8 @@ export default function DRFinderPlus(){
                 pairEO: false, stepR: false, rzpMax: 5,
                 trg: A && A.trgPick ? A.trgPick(3, ['R U2 F2 R']) : d.trg,
                 armSw: true, armMode: 'sub7', armPct: 30, spanOn: true, span: 1 }; }],
-    ['Standard', 'The defaults.', defSnap],
-    ['Advanced', 'The defaults with EO 5, every trigger, NISS during, no HTR subset limits, '
-       + 'all DR-breaking finishes, no QT limits and CO 5.',
+    ['Standard', 'Defaults', defSnap],
+    ['Advanced', 'EO 5, every trigger, no HTR subset limits',
      () => { const d = defSnap(), all = a => (a || []).map(() => true);
        const r = { ...RZP_SNAP(), niss: true, trg: all(TRG) };
        return { ...d, eoMax: 5, trg: all(TRG), xsTrg: all(TRG), xsFeTrg: A ? A.XS_FE_TRIGGERS.map(() => true) : null,
@@ -637,16 +641,15 @@ export default function DRFinderPlus(){
   };
   const fileSec = () => (
     <PSec title="File">
-      <p className="note">Save the settings to a file on this computer, or load them from one (on another computer or browser, too).</p>
       <div className="file-inc">
         <Check on={fileInc.search} onChange={v=>setFileInc(o=>({ ...o, search: v }))}>Search settings</Check>
         <Check on={fileInc.presets} onChange={v=>setFileInc(o=>({ ...o, presets: v }))}>Saved presets</Check>
         <Check on={fileInc.pref} onChange={v=>setFileInc(o=>({ ...o, pref: v }))}>Settings</Check>
       </div>
       <div className="prow file-bt">
-        <button type="button" className="ghost" disabled={!fileInc.search && !fileInc.presets && !fileInc.pref} onClick={fileSave}>Save to a file</button>
+        <button type="button" className="ghost" disabled={!fileInc.search && !fileInc.presets && !fileInc.pref} onClick={fileSave}>Save</button>
         <button type="button" className="ghost" disabled={!fileInc.search && !fileInc.presets && !fileInc.pref}
-                onClick={()=>{ setFileMsg(null); fileRef.current && fileRef.current.click(); }}>Load a file</button>
+                onClick={()=>{ setFileMsg(null); fileRef.current && fileRef.current.click(); }}>Load</button>
         <input ref={fileRef} type="file" accept=".json,application/json" hidden
                onChange={e=>{ fileLoad(e.target.files && e.target.files[0]); e.target.value = ''; }}/>
       </div>
@@ -1073,23 +1076,23 @@ export default function DRFinderPlus(){
       .sort((a, b) => (SUB_ORD.indexOf(a) + 99) % 99 - (SUB_ORD.indexOf(b) + 99) % 99);
     return (
     <div className="ctrl">
-      <span>moves <Seg small inline value={lenf} onChange={setLenf}
+      <span><span className="cl">moves</span> <Seg label="moves" small inline value={lenf} onChange={setLenf}
                        options={[['all','all'], ...[...new Set(lens.concat(lenf === 'all' ? [] : [lenf]))]
                                    .sort((a,b)=>a-b).map(n=>[n, String(n)])]}/></span>
-      <span>sort <Seg small inline value={sort} onChange={setSort}
+      <span><span className="cl">sort</span> <Seg label="sort" small inline value={sort} onChange={setSort}
                       options={[['len','moves'],['axis','axis'],['side','side'],['sub','HTR subset']]}/></span>
-      {subOpts.length > 0 && <span>HTR subset <Seg small inline value={subf} onChange={setSubf}
+      {subOpts.length > 0 && <span><span className="cl">HTR subset</span> <Seg label="HTR subset" small inline value={subf} onChange={setSubf}
                       options={[['all','all'], ...subOpts.map(n => [n, n])]}/></span>}
-      {eOpts.length > 1 && <span>bad edges <Seg small inline value={edgef} onChange={setEdgef}
+      {eOpts.length > 1 && <span><span className="cl">bad edges</span> <Seg label="bad edges" small inline value={edgef} onChange={setEdgef}
                       options={[['all','all'], ...eOpts.map(n => [n, n + 'e'])]}/></span>}
       {/fe|pseudo/.test(fam)
-        ? <><span>color <Seg small inline value={colf} onChange={setColf}
+        ? <><span><span className="cl">color</span> <Seg label="color" small inline value={colf} onChange={setColf}
                             options={[['all','all'],['UD','UD'],['RL','RL'],['FB','FB']]}/></span>
-            <span>face <Seg small inline value={facef} onChange={setFacef}
+            <span><span className="cl">face</span> <Seg label="face" small inline value={facef} onChange={setFacef}
                             options={[['all','all'],['UD','UD'],['RL','RL'],['FB','FB']]}/></span></>
-        : <span>axis <Seg small inline value={axf} onChange={setAxf}
+        : <span><span className="cl">axis</span> <Seg label="axis" small inline value={axf} onChange={setAxf}
                           options={[['all','all'],['UD','UD'],['RL','RL'],['FB','FB']]}/></span>}
-      <span>side <Seg small inline value={side} onChange={setSide}
+      <span><span className="cl">side</span> <Seg label="side" small inline value={side} onChange={setSide}
                       options={[['all','all'],['n','normal'],['i','inverse'],['niss','NISS']]}/></span>
     </div>
   ); };
@@ -1279,9 +1282,9 @@ export default function DRFinderPlus(){
     return (
       <div>
         <Controls lens={lens} subs={subs} edgesOf={edgesOf} fam={goals.join()}/>
-        <div className="ctrl"><span>from <Help k="from" name="from" vars={fromVars}/> <Seg small inline value={fromNow}
+        <div className="ctrl"><span><span className="cl">from <Help k="from" name="from" vars={fromVars}/></span> <Seg label="from" small inline value={fromNow}
           onChange={v => setFromOf(o => ({ ...o, [ltab]: v }))} options={FROM_OPTS[ltab]}/></span></div>
-        <div className="ctrl"><span>from RZP <Help k="fromRzp" name="from RZP" vars={fromVars}/> <Seg small inline value={rzpNow ? 'on' : 'off'}
+        <div className="ctrl"><span><span className="cl">from RZP <Help k="fromRzp" name="from RZP" vars={fromVars}/></span> <Seg label="from RZP" small inline value={rzpNow ? 'on' : 'off'}
           onChange={v => setRzpFOf(o => ({ ...o, [ltab]: v === 'on' }))}
           options={[['off','off'],['on','within the RZP settings']]}/></span></div>
         <div className="mq">
@@ -1291,7 +1294,7 @@ export default function DRFinderPlus(){
           <Help k="mq" name="Search by moves"/>
         </div>
         <div className="list-hd">
-          <p className="stat">{rows.length} results{mq ? ' for "' + mq + '"' : ''}</p>
+          <p className="stat" role="status">{rows.length.toLocaleString()} results{mq ? ' for "' + mq + '"' : ''}</p>
           <span className="csv-bt">
             <button type="button" className="ghost" disabled={!rows.length} onClick={()=>{
               try{ copyText(csvOf(rows)); setCsvDone('copy'); setTimeout(()=>setCsvDone(''), 1200); }catch(e){} }}>
@@ -1306,9 +1309,9 @@ export default function DRFinderPlus(){
         {rows.length===0
           ? <div className="empty"><span>{searched ? 'No results' : 'Not searched'}</span></div>
           : <>
-              <div className="tbl">
-                <div className="tr th"><span>solution</span><span>type</span>
-                  <span style={{textAlign:'right'}}>moves</span><span>side</span></div>
+              <div className="tbl" role="group" aria-label={rows.length.toLocaleString() + ' results. Press one for its finish.'}>
+                <div className="tr th" aria-hidden="true"><span>solution</span><span>type</span>
+                  <span className="n">moves</span><span>side</span></div>
                 {rows.slice(0,n).map((x,i)=>{ const k = rowKey(x), sel = pick === k, rr0 = rowRes[k],
                   rr = rr0 && typeof rr0 === 'object' && fromOfRow(x) === 'co' ? { ...rr0, coFirst: true } : rr0;
                   return (<Fragment key={i}>
@@ -1317,19 +1320,19 @@ export default function DRFinderPlus(){
                       <code>{A.fmt(x)}</code>
                       <span className="ty">{typeOf(x)}{pref.frShow && x.goal === 'DR' && A.frOf
                         && (() => { const fr = A.frOf(x, resScr); return fr ? <span className="frs">{fr}</span> : null; })()}</span>
-                      <span className="n">{x.len}</span>
+                      <span className="n">{x.len}<span className="sr"> moves</span></span>
                       <span className="sd">{SIDE_LABEL[x.side]}</span>
                     </div>
                     {sel && <div className="tr-fin">
-                      {rr === 'busy' || rr === undefined ? <p className="stat">Finding the optimal\u2026</p>
+                      {rr === 'busy' || rr === undefined ? <p className="stat" role="status">Finding the optimal…</p>
                        : rr ? <SolCard pref={prefR} q={rr} onCopy={copyQA('row:' + k, rr)} copied={cpOf('row:' + k)} {...allFOf('row:' + k, rr)}/>
                        : <p className="stat">No finish found</p>}
                     </div>}
                   </Fragment>); })}
               </div>
               {rows.length>n &&
-                <button type="button" className="more" onClick={()=>setShow({...show,[name]:n+100})}>
-                  +{Math.min(100,rows.length-n)}</button>}
+                <button type="button" className="ghost more" onClick={()=>setShow({...show,[name]:n+100})}>
+                  Show {Math.min(100,rows.length-n)} more</button>}
             </>}
       </div>
     );
@@ -1521,6 +1524,12 @@ export default function DRFinderPlus(){
              opt: all.filter(q=>q.total===b), plus: all.filter(q=>q.total===b+1) };
   });
 
+  // screen readers hear when a search starts and ends (not every percent)
+  const wasBusy = useRef(false);
+  useEffect(() => { const b = !!busy; if(b === wasBusy.current) return; wasBusy.current = b;
+    const best = groups.filter(g => g.all.length).map(g => nmT(g.name) + ' ' + g.best + ' moves').join(', ');
+    say(b ? 'Searching' : 'Search ended. ' + best); }, [!!busy]);
+
   const FAMS = [['DR','DR'],['Xs','DR-Xs'],['ps','pseudo DR'],['zc','DR-0cXe']];
   // kind 'recon': the stage lines as "moves // label count"; 'sol': the one-line solution
   const copyQ = (key, q, kind) => {
@@ -1580,23 +1589,25 @@ export default function DRFinderPlus(){
   const capOf = () => { const m = pref.maxSolF || PREF_DEF.maxSolF; return m.dr || 0; };
   const capG = (g, cap) => !cap || !g ? g : { ...g, opt: g.best <= cap ? g.opt : [], plus: g.best + 1 <= cap ? g.plus : [] };
   const overMsg = cap => 'No solution within ' + cap;
+  // called as a function, like List: as <Best/> it would be mounted afresh on every render, and a
+  // button just pressed in it would lose the focus
   const Best = ({ id, name, g: g0, stale }) => { const cap = capOf(id), g = capG(g0, cap); return cap && g0.best > cap
     ? <Empty name={name} msg={overMsg(cap)}/> : (
     <section className="rcard">
       <div className="rcard-hd"><h2>{nmT(name)}</h2>
-        <span className="best"><b>{g.best}</b> moves</span></div>
-      {stale && <p className="stat">Settings changed since the search.</p>}
+        <span className="best"><b>{g.best}</b><span className="sr"> moves</span></span></div>
+      {stale && <p className="stat">Old settings</p>}
       <SolCard pref={prefR} q={g.opt[0]} onCopy={copyQA(id + ':0', g.opt[0])} copied={cpOf(id + ':0')} {...allFOf(id + ':0', g.opt[0])}/>
       {pref.others !== false && g.opt.length > 1 && (
-        <button type="button" className="fold" onClick={() => setOpenOpt({ ...openOpt, [id]: !openOpt[id] })}>
+        <button type="button" className="fold" aria-expanded={!!openOpt[id]} onClick={() => setOpenOpt({ ...openOpt, [id]: !openOpt[id] })}>
           <Car open={openOpt[id]}/>
-          +{g.opt.length - 1} at {g.best}</button>)}
+          +{g.opt.length - 1} at {g.best}<span className="sr"> moves, other solutions</span></button>)}
       {pref.others !== false && openOpt[id] && g.opt.slice(1).map((q, i) => (
         <SolCard pref={prefR} key={i} q={q} onCopy={copyQA(id + ':o' + i, q)} copied={cpOf(id + ':o' + i)} {...allFOf(id + ':o' + i, q)}/>))}
       {pref.others !== false && g.plus.length > 0 && (
-        <button type="button" className="fold" onClick={() => setOpenPlus({ ...openPlus, [id]: !openPlus[id] })}>
+        <button type="button" className="fold" aria-expanded={!!openPlus[id]} onClick={() => setOpenPlus({ ...openPlus, [id]: !openPlus[id] })}>
           <Car open={openPlus[id]}/>
-          {g.plus.length} at {g.best + 1}</button>)}
+          {g.plus.length} at {g.best + 1}<span className="sr"> moves, other solutions</span></button>)}
       {pref.others !== false && openPlus[id] && g.plus.map((q, i) => (
         <SolCard pref={prefR} key={i} q={q} onCopy={copyQA(id + ':p' + i, q)} copied={cpOf(id + ':p' + i)} {...allFOf(id + ':p' + i, q)}/>))}
     </section>
@@ -1642,15 +1653,20 @@ export default function DRFinderPlus(){
   // the QT limits, under the stage that ends in the DR
   const qtOpener = f => <Opener label="QT limits" count={qtCountOf(f)}
                                 onClick={()=>{ setQtFam(f); setDview('qt'); setOpenSub(true); }}/>;
-  const Empty = ({ name, msg }) => (<div className="empty"><b>{nmT(name)}</b><span>{nmT(msg)}</span></div>);
+  // (nothing is listed before the first search)
+  const Empty = ({ name, msg }) => msg === 'Not searched' && !raw && !res ? null : (<div className="empty"><b>{nmT(name)}</b><span>{nmT(msg)}</span></div>);
+
+  const anyDlg = !!(openPref || openXsT || openHist || openEO || openRzpD || openSub || openDrD || openBrk || openPre || openSeo
+                    || openSpan || openEF || openWaT || nD || openTrg);
 
   return (
-    <div className={'wrap' + (pref.theme === 'light' ? ' light' : '') + ' sz-' + pref.size
+    <div className={'wrap' + (pref.theme === 'light' ? ' light' : '') + ' sz-' + pref.size + (pref.btn === 'l' ? ' bt-l' : pref.btn === 'xl' ? ' bt-xl' : '')
                     + (pref.layout === 'stack' ? ' stack' : pref.layout === 'side' ? ' side' : '') + (pref.best2 ? ' best2' : '')}
          style={{ '--z': pref.zoom || 1 }}>
       <style>{CSS}</style>
       <div className="shell">
 
+      <a className="skip" href="#results" onClick={e => { e.preventDefault(); const m = document.getElementById('results'); if(m){ m.focus({ preventScroll: true }); m.scrollIntoView(); } }}>Skip to results</a>
       <header className="top">
         <h1>DR finder Plus <span className="ver">ver. {APP_VER}</span></h1>
         <button type="button" className="top-set" onClick={()=>{ setPrefPage(null); setOpenPref(true); }} aria-label="Settings" title="Settings">
@@ -1658,14 +1674,15 @@ export default function DRFinderPlus(){
         </button>
       </header>
 
-      <div className="scr">
+      <section className="scr" aria-label="Scramble">
         <div className="scr-box">
           <input type="text" value={scr} onChange={e=>setScr(e.target.value)} spellCheck={false}
-                 aria-label="Scramble" placeholder="Scramble"
+                 aria-label="Scramble" placeholder="Scramble" autoCapitalize="characters" autoCorrect="off" autoComplete="off"
+                 enterKeyHint="search" aria-invalid={!!err} aria-describedby={err ? 'scr-err' : undefined}
                  onKeyDown={e => { if(e.key === 'Enter' && !busy) go(); }}/>
           <button type="button" className={'go' + (busy ? ' stop' : '')} onClick={busy ? stop : () => go()}>
             {busy ? 'Stop' : 'Search'}</button>
-          {busy && <div className="prog" style={{width:pct+'%'}}/>}
+          {busy && <div className="prog" role="progressbar" aria-label="Search" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.floor(pct)} style={{width:pct+'%'}}/>}
         </div>
         {/* Random scramble and the history: quiet text buttons under the bar, away from Search */}
         <div className="scr-ln">
@@ -1683,20 +1700,27 @@ export default function DRFinderPlus(){
               <path d="M3.5 12a8.5 8.5 0 1 0 2.5-6"/><path d="M3.5 4v4.5H8"/><path d="M12 7.5V12l3 2"/>
             </svg>
             Past scrambles{hist.length > 0 && <span className="n">{hist.length}</span>}</button>
-        </div>
-        <div className="scr-st">
-          {err ? <span className="err">{err}</span>
-               : busy ? <><span>{nmT(busy)}</span><span className="pc">{Math.floor(pct)}%{etaText()}</span></>
-               : null}
+          <div className="scr-st">
+            {err ? <span className="err" id="scr-err" role="alert">{err}</span>
+                 : busy ? <><span>{nmT(busy)}</span><span className="pc">{Math.floor(pct)}%{etaText()}</span></>
+                 : null}
+          </div>
         </div>
         {pref.net && A && <div className="scr-net"><CubeNet fl={netFl} col={pref.faceCol}/></div>}
-      </div>
+      </section>
 
       <div className="main">
-      <aside className="panel set">
-        {FAMS.filter(([k]) => famOn[k]).length > 1 && <Seg value={stab} onChange={setStab} options={FAMS.filter(([k]) => famOn[k])}/>}
+      <aside className={'panel set' + (setFold ? ' shut' : '')} aria-labelledby="set-h">
+        {/* in one column (a phone) the panel folds, so the results are within reach */}
+        <h2 id="set-h" className="sr">Search settings</h2>
+        <button type="button" className="set-h" aria-expanded={!setFold} aria-controls="set-p" onClick={()=>setSetFold(v=>!v)}>
+          Search settings<Chev open={!setFold}/></button>
+        <div className="set-in">
+        {FAMS.filter(([k]) => famOn[k]).length > 1 && <Seg label="Method family" tabs="set" value={stab} onChange={setStab} options={FAMS.filter(([k]) => famOn[k])}/>}
         {!Object.values(famOn).some(Boolean) && <p className="note">Every method is taken out in Settings (Methods).</p>}
 
+        <div id="set-p" role={FAMS.filter(([k]) => famOn[k]).length > 1 ? 'tabpanel' : undefined}
+             aria-labelledby={FAMS.filter(([k]) => famOn[k]).length > 1 ? 'set-t-' + stab : undefined}>
         {stab==='DR' && famOn.DR && <>
         <Route title="DR" flow="EO / wrong-axis EO / EOM → RZP → DR" on={edh || wrongAxis || eoFree}
                open={openDRr} onOpen={()=>setOpenDRr(v=>!v)}>
@@ -1709,7 +1733,7 @@ export default function DRFinderPlus(){
             </Stage>
             <Stage k="rzp" name="RZP" off={!useRZP}
                    right={<Switch on={useRZP} onChange={setUseRZP} label="RZP"/>}>
-              <div className={'stack' + (useRZP ? '' : ' dis')}>
+              <div className={'stack' + (useRZP ? '' : ' dis')} inert={!(useRZP) ? '' : undefined}>
                 <CountSwitch step={stepR} onSet={toStepR}/>
                 <div className={byDrm(rzpDrm) ? 'drm-off' : ''}>
                 {stepR
@@ -1745,7 +1769,7 @@ export default function DRFinderPlus(){
               <Slider label="Max moves" value={waEo} max={2} color="var(--eo)" onChange={setWaEOv}/>
             </Stage>
             <Stage k="rzp" name="RZP" off={!waRzpOn} right={<Switch on={waRzpOn} onChange={setWaRzpOn} label="wrong-axis RZP"/>}>
-              <div className={'stack' + (waRzpOn ? '' : ' dis')}>
+              <div className={'stack' + (waRzpOn ? '' : ' dis')} inert={!(waRzpOn) ? '' : undefined}>
               <CountSwitch step={stepW} onSet={toStepW}/>
               <div className={byDrm(waRzpDrm) ? 'drm-off' : ''}>
               {stepW
@@ -1795,14 +1819,14 @@ export default function DRFinderPlus(){
                       xsSeoNiss && xsSnOn ? 'NISS ' + xsSn : null, xsSmOn ? 'mis ' + xsSm : null].filter(Boolean).join(', ')}</span>}/>
           </Stage>
           <Stage k="rzp" name="RZP-Xs" off={!xsRzpOn} right={<Switch on={xsRzpOn} onChange={setXsRzpOn} label="RZP-Xs"/>}>
-            <div className={'stack' + (xsRzpOn ? '' : ' dis')}>
+            <div className={'stack' + (xsRzpOn ? '' : ' dis')} inert={!(xsRzpOn) ? '' : undefined}>
             <CountSwitch step={xsRzpStep} onSet={toXsStep}/>
             <div className={byDrm(xsRzpDrm) ? 'drm-off' : ''}>
             {xsRzpStep
               ? <Slider label="Moves in step" value={xsRzpS} max={2} color="var(--rzp)" plus onChange={setXsRzpS} show={byDrm(xsRzpDrm) ? () => 'by DRM' : undefined}/>
               : <Slider label="Max moves" value={xsRzp} max={4} color="var(--rzp)" onChange={setXsRzp} show={byDrm(xsRzpDrm) ? () => 'by DRM' : undefined}/>}
             </div>
-            <div className={xsOnR ? '' : 'dis'}><Check on={xsRzpNiss} onChange={setXsRzpNiss}>NISS during</Check></div>
+            <div className={xsOnR ? '' : 'dis'} inert={!(xsOnR) ? '' : undefined}><Check on={xsRzpNiss} onChange={setXsRzpNiss}>NISS during</Check></div>
             <Opener label="Triggers" onClick={()=>setOpenXsT(true)}
                     count={<>{(xsTrgE.filter(Boolean).length + xsFeE.filter(Boolean).length) + '/' + (xsTrgE.length + xsFeE.length)}{drmNote(xsRzpDrm)}</>}/>
             </div>
@@ -1817,7 +1841,7 @@ export default function DRFinderPlus(){
           </Branch>}
           <Stage k="dr" name="DR-Xs">
             {['fe1s','fe2s','fe3s'].map(g=>(
-              <div key={g} className={'fam'+(on[g]?'':' off')}>
+              <div key={g} className={'fam'+(on[g]?'':' off')} role="group" aria-label={LABEL[g]}>
                 <div className="fam-hd"><span>{LABEL[g]}</span>
                   <Switch on={on[g]} onChange={v=>setOn({...on,[g]:v})} label={LABEL[g]}/></div>
                 {xsDrPer
@@ -1826,10 +1850,10 @@ export default function DRFinderPlus(){
                   : <Slider label="Max moves" value={lim[g]} max={CAP[g]} color="var(--dr)"
                             onChange={v=>setLim({...lim,[g]:v})}/>}
               </div>))}
-            <div className={xsOnR ? '' : 'dis'}>{spanOpener('xs')}</div>
+            <div className={xsOnR ? '' : 'dis'} inert={!(xsOnR) ? '' : undefined}>{spanOpener('xs')}</div>
           </Stage>
           <Stage k="dr" name="DR">
-            <Seg small value={xsFixMode} onChange={setXsFixMode}
+            <Seg label="Limit by" small value={xsFixMode} onChange={setXsFixMode}
                  options={[['len','max'],['plus','shortest +n']]}/>
             {xsFixMode === 'len'
               ? <Slider label="Max moves" value={xsFixLen} max={7} color="var(--dr)" onChange={v=>setXsFixLen(Math.max(3, v))}/>
@@ -1864,16 +1888,16 @@ export default function DRFinderPlus(){
           </Branch>}
           <Stage k="dr" name="DR-0cXe">
             {['0c2e','0c4e','0c8e'].map(g=>(
-              <div key={g} className={'fam'+(on[g]?'':' off')}>
+              <div key={g} className={'fam'+(on[g]?'':' off')} role="group" aria-label={LABEL[g]}>
                 <div className="fam-hd"><span>{LABEL[g]}</span>
                   <Switch on={on[g]} onChange={v=>setOn({...on,[g]:v})} label={LABEL[g]}/></div>
                 <Slider label="Max moves" value={lim[g]} max={CAP[g]} color="var(--dr)"
                         onChange={v=>setLim({...lim,[g]:v})}/>
               </div>))}
-            <div className={zcOnR ? '' : 'dis'}>{spanOpener('zc')}</div>
+            <div className={zcOnR ? '' : 'dis'} inert={!(zcOnR) ? '' : undefined}>{spanOpener('zc')}</div>
           </Stage>
           <Stage k="dr" name="DR">
-            <Seg small value={zcDrMode} onChange={setZcDrMode}
+            <Seg label="Limit by" small value={zcDrMode} onChange={setZcDrMode}
                  options={[['len','max'],['plus','shortest +n']]}/>
             {zcDrMode === 'len'
               ? <Slider label="Max moves" value={zcDrLen} max={8} color="var(--dr)" onChange={v=>setZcDrLen(Math.max(1, v))}/>
@@ -1913,7 +1937,7 @@ export default function DRFinderPlus(){
             {spanOpener('ps')}
           </Stage>
           <Stage k="dr" name="DR">
-            <Seg small value={psFixMode} onChange={setPsFixMode}
+            <Seg label="Limit by" small value={psFixMode} onChange={setPsFixMode}
                  options={[['len','max'],['plus','shortest +n']]}/>
             {psFixMode === 'len'
               ? <Slider label="Max moves" value={psFixLen} max={12} color="var(--dr)" onChange={v=>setPsFixLen(Math.max(4, v))}/>
@@ -1922,6 +1946,7 @@ export default function DRFinderPlus(){
           </Stage>
         </Route>)}
 
+        </div>
         <div className="set-ft">
           <span className="hist-bt">
             <button type="button" className="ghost" disabled={!histN[0]} onClick={()=>histGo(-1)}
@@ -1934,47 +1959,33 @@ export default function DRFinderPlus(){
           <button type="button" className="ghost" onClick={()=>setOpenPre(true)}>Presets</button>
           <button type="button" className="ghost" onClick={resetAll}>Reset defaults</button>
         </div>
+        </div>
       </aside>
 
-      <main>
+      <main id="results" tabIndex={-1} aria-labelledby="res-h">
+        <h2 id="res-h" className="sr">Results</h2>
         <div className="res-bar">
-          <Seg value={tab==='opt'?'opt':'list'} onChange={setTab}
+          <Seg label="Results" tabs="res" value={tab==='opt'?'opt':'list'} onChange={setTab}
                options={[['opt','Best solutions'],['list','All results']]}/>
-          {tab==='opt' && raw && <span className="note">{raw.list.length.toLocaleString()} DR states searched</span>}
         </div>
-        {askRe && !openPref && (
-          <div className="modal-bg mid" onClick={()=>setNoRe(staleKey)}>
-            <div className="ask" role="alertdialog" aria-label="Search again" onClick={e=>e.stopPropagation()}>
-              <p>Some results are from the old settings ({Object.entries(staleOf).filter(([, v]) => v)
-                .map(([k]) => nmT(({ dr:'DR', xs:'DR-Xs', ps:'pseudo DR', zc:'DR-0cXe' })[k])).join(', ')}).
-                Search them again?</p>
-              <div className="ask-bt">
-                {/* to the setting that turns this question off (Settings > Search) */}
-                <button type="button" className="ask-set" aria-label="Settings: Ask to search again"
-                        title="Settings: Ask to search again" onClick={()=>{ setPrefPage('Search'); setOpenPref(true); }}><GearIcon size={18}/></button>
-                <button type="button" className="ghost" onClick={()=>setNoRe(staleKey)}>No</button>
-                <button type="button" className="go small" autoFocus onClick={()=>go(staleOf)}>Yes</button>
-              </div>
-            </div>
-          </div>)}
-
+        <div id="res-p" role="tabpanel" aria-labelledby={'res-t-' + (tab === 'opt' ? 'opt' : 'list')}>
         {tab==='opt' && <div className={'bgrid' + (pref.best2 ? ' two' : '')}><div className="bgrid-in">
           {/* two columns run top to bottom (EDH, wrong-axis DR, EO-free, ...), the break where
               the two halves are about the same height */}
           <div className="bfam">
           {groups.map(g => g.all.length
-            ? <Best key={g.id} id={g.id} name={g.name} g={g} stale={drStale && staleNote}/>
+            ? <Fragment key={g.id}>{Best({ id: g.id, name: g.name, g: g, stale: drStale && staleNote })}</Fragment>
             : <Empty key={g.id} name={g.name}
-                     msg={busy && (!raw || raw.list.length === 0 || drPartial) ? 'Searching\u2026'
-                          : raw ? (drStale && staleNote ? 'Settings changed since the search.' : 'No solution') : 'Not searched'}/>)}
+                     msg={busy && (!raw || raw.list.length === 0 || drPartial) ? '\u2026'
+                          : raw ? (drStale && staleNote ? 'Old settings' : 'No solution') : 'Not searched'}/>)}
           </div>
 
           {/* each family's ways in on their own, like DR's routes */}
           <div className="bfam">
           {xsOn && [['s', xsOnR, 'DR-Xs'], ['c', xsCoOn, 'CO first']].map(([l, o, nm]) => o && (
             xsBy[l] && xsBy[l].all.length
-            ? <Best key={l} id={'xs' + l} name={nm} g={xsBy[l]} stale={xsStale && staleNote}/>
-            : <Empty key={l} name={nm} msg={busy && !xsFinished ? 'Searching\u2026'
+            ? <Fragment key={l}>{Best({ id: 'xs' + l, name: nm, g: xsBy[l], stale: xsStale && staleNote })}</Fragment>
+            : <Empty key={l} name={nm} msg={busy && !xsFinished ? '\u2026'
                                       : !xsSearched ? 'Not searched' : 'No solution'}/>))}
           </div>
 
@@ -1985,74 +1996,82 @@ export default function DRFinderPlus(){
             return q && !(capOf('ps') && q.total > capOf('ps'))
             ? <section className="rcard" key={l}>
                 <div className="rcard-hd"><h2>{nmT(nm)}</h2>
-                  <span className="best"><b>{q.total}</b> moves</span></div>
-                {psStale && staleNote && <p className="stat">Settings changed since the search.</p>}
+                  <span className="best"><b>{q.total}</b><span className="sr"> moves</span></span></div>
+                {psStale && staleNote && <p className="stat">Old settings</p>}
                 <SolCard pref={prefR} q={q} onCopy={copyQA('ps' + l, q)} copied={cpOf('ps' + l)} {...allFOf('ps' + l, q)}/>
               </section>
-            : <Empty key={l} name={nm} msg={!(res && res.pseudo) ? (busy ? 'Searching\u2026' : 'Not searched')
+            : <Empty key={l} name={nm} msg={!(res && res.pseudo) ? (busy ? '\u2026' : 'Not searched')
                                           : q ? overMsg(capOf('ps')) : 'No solution'}/>; })}
           </div>
 
           <div className="bfam">
           {zcOn && zcOnR && [['e', zcEoOn, 'DR-0cXe'], ['s', zcShOn, 'Shiftable EO']].map(([l, o, nm]) => o && (
             zcRoute && zcRoute[l] && zcRoute[l].all.length
-            ? <Best key={l} id={'zc' + l} name={nm} g={zcRoute[l]} stale={zcStale && staleNote}/>
-            : <Empty key={l} name={nm} msg={busy && (!zcDone || !(zcRoute && zcRoute.__fin)) ? 'Searching\u2026' : !zcSearched ? 'Not searched'
+            ? <Fragment key={l}>{Best({ id: 'zc' + l, name: nm, g: zcRoute[l], stale: zcStale && staleNote })}</Fragment>
+            : <Empty key={l} name={nm} msg={busy && (!zcDone || !(zcRoute && zcRoute.__fin)) ? '\u2026' : !zcSearched ? 'Not searched'
                                            : !(zcRoute && zcRoute.__fin) ? 'Not finished' : 'No solution'}/>))}
           </div>
         </div></div>}
 
-        {tab!=='opt' && <div className="ltab"><Seg value={ltab} onChange={setLtab} options={FAMS}/></div>}
-        {tab!=='opt' && ltab==='DR' && List({ goals: ['DR'], name: 'DR' })}
-        {tab!=='opt' && ltab==='Xs' && List({ goals: ['fe1s','fe2s','fe3s'], name: 'DR-Xs' })}
-        {tab!=='opt' && ltab==='ps' && List({ goals: ['pseudo'], name: 'pseudo DR' })}
-        {tab!=='opt' && ltab==='zc' && List({ goals: ['0c2e','0c4e','0c8e'], name: 'DR-0cXe' })}
+        {tab!=='opt' && <div className="ltab"><Seg label="Results of" tabs="lst" value={ltab} onChange={setLtab} options={FAMS}/></div>}
+        {tab!=='opt' && <div id="lst-p" role="tabpanel" aria-labelledby={'lst-t-' + ltab}>
+        {ltab==='DR' && List({ goals: ['DR'], name: 'DR' })}
+        {ltab==='Xs' && List({ goals: ['fe1s','fe2s','fe3s'], name: 'DR-Xs' })}
+        {ltab==='ps' && List({ goals: ['pseudo'], name: 'pseudo DR' })}
+        {ltab==='zc' && List({ goals: ['0c2e','0c4e','0c8e'], name: 'DR-0cXe' })}
+        </div>}
+        </div>
       </main>
       </div>
       </div>
 
+      {askRe && !anyDlg && (
+      <Dialog ask onClose={()=>setNoRe(staleKey)} title={'Search ' + Object.entries(staleOf).filter(([, v]) => v)
+        .map(([k]) => nmT(({ dr:'DR', xs:'DR-Xs', ps:'pseudo DR', zc:'DR-0cXe' })[k])).join(', ') + ' again?'}>
+        <div className="ask-bt">
+          {/* to the setting that turns this question off (Settings > Search) */}
+          <button type="button" className="ask-set" aria-label="Settings: Ask to search again"
+                  title="Settings: Ask to search again" onClick={()=>{ setPrefPage('Search'); setOpenPref(true); }}><GearIcon size={18}/></button>
+          <button type="button" className="ghost" onClick={()=>setNoRe(staleKey)}>No</button>
+          <button type="button" className="go small" data-first onClick={()=>go(staleOf)}>Yes</button>
+        </div>
+      </Dialog>)}
+
       {openPref && (
-      <div className="modal-bg" onClick={()=>setOpenPref(false)}>
-        <div className="modal" onClick={e=>e.stopPropagation()}>
-          <div className="modal-hd">
-            {prefPage != null
-              ? <span className="pref-crumb"><button type="button" className="ghost pref-back" onClick={()=>setPrefPage(null)}>&lsaquo; Settings</button>{prefPage}</span>
-              : <span>Settings</span>}
-            <button type="button" className="ghost" onClick={()=>setPref(prefPage && PREF_KEYS[prefPage]
-              ? Object.fromEntries(PREF_KEYS[prefPage].map(k => [k, PREF_DEF[k]])) : { ...PREF_DEF })}>Default</button>
-            <button type="button" className="mclose" aria-label="Close" onClick={()=>setOpenPref(false)}>&times;</button>
-          </div>
-          <div className="modal-body pref">
+      <Dialog onClose={()=>setOpenPref(false)} title={<>{prefPage != null
+              ? <span className="pref-crumb"><button type="button" className="ghost pref-back" onClick={()=>setPrefPage(null)}><span aria-hidden="true">&lsaquo; </span>Settings</button>{prefPage}</span>
+              : <span>Settings</span>}</>} cls="pref" page={prefPage}
+        actions={<><button type="button" className="ghost" onClick={()=>setPref(prefPage && PREF_KEYS[prefPage]
+              ? Object.fromEntries(PREF_KEYS[prefPage].map(k => [k, PREF_DEF[k]])) : { ...PREF_DEF })}>Default</button></>}>
             {prefPage == null && (<div className="pref-home">
-              {PREF_PAGES.map(([k, d]) => (
+              {PREF_PAGES.map(([k]) => (
                 <button type="button" key={k} className="pref-go" onClick={()=>setPrefPage(k)}>
-                  <span className="pg-n">{k}</span><span className="pg-d">{nmT(d)}</span><span className="pg-c" aria-hidden="true">&rsaquo;</span></button>))}
+                  <span className="pg-n">{k}</span><span className="pg-c"><Chev/></span></button>))}
             </div>)}
             {prefPage == null && fileSec()}
-            {prefPage == null && <p className="note pref-ver">DR finder Plus ver. {APP_VER}</p>}
             {prefPage === 'Names' && (<>
             <PSec title="Families">
               <div className="prow col"><span>DR-Xs</span>
-                <Seg small raw value={NAMES.xs} onChange={v=>setPref({ nameXs: v })}
+                <Seg label="DR-Xs" small raw value={NAMES.xs} onChange={v=>setPref({ nameXs: v })}
                      options={NAME_OPTS.xs.map(n => [n, n])}/></div>
               <div className="prow col"><span>pseudo DR</span>
-                <Seg small raw value={NAMES.ps} onChange={v=>setPref({ namePs: v })}
+                <Seg label="pseudo DR" small raw value={NAMES.ps} onChange={v=>setPref({ namePs: v })}
                      options={NAME_OPTS.ps.map(n => [n, n])}/></div>
               <div className="prow col"><span>AR (EO → AR → DR)</span>
-                <Seg small raw value={NAMES.ar} onChange={v=>setPref({ nameAr: v })}
+                <Seg label="AR (EO → AR → DR)" small raw value={NAMES.ar} onChange={v=>setPref({ nameAr: v })}
                      options={NAME_OPTS.ar.map(n => [n, n])}/></div>
             </PSec>
             <PSec title="DRM">
               <div className="prow col"><span>Corners and edges</span>
-                <Seg small raw value={pref.drmOrder === 'ec' ? 'ec' : 'ce'} onChange={v=>setPref({ drmOrder: v })}
+                <Seg label="Corners and edges" small raw value={pref.drmOrder === 'ec' ? 'ec' : 'ce'} onChange={v=>setPref({ drmOrder: v })}
                      options={[['ce','4c4e (XcYe)'],['ec','4e4c (YeXc)']]}/></div>
             </PSec>
             <PSec title="Slice EO">
               <div className="prow col"><span>Slice EO</span>
-                <Seg small raw value={pref.seoName} onChange={v=>setPref({ seoName: v })}
+                <Seg label="Slice EO" small raw value={pref.seoName} onChange={v=>setPref({ seoName: v })}
                      options={[['Slice EO','Slice EO'],['sEO','sEO']]}/></div>
               <div className="prow col"><span>misoriented Slice EO</span>
-                <Seg small raw value={pref.misName} onChange={v=>setPref({ misName: v })}
+                <Seg label="misoriented Slice EO" small raw value={pref.misName} onChange={v=>setPref({ misName: v })}
                      options={[['misoriented Slice EO','misoriented Slice EO'],['misoriented sEO','misoriented sEO'],
                                ['mis-sEO','mis-sEO']]}/></div>
             </PSec>
@@ -2061,8 +2080,8 @@ export default function DRFinderPlus(){
             {/* the recon of a sample as the settings write it, kept in view while they change;
                 the lines a change touched light up */}
             <div className="prev-wrap">
-              <div className="prev-hd"><span className="prev-t">Preview</span>
-                <Seg small raw inline value={prevS} onChange={setPrevS}
+              <div className="prev-hd">
+                <Seg label="Preview" small raw inline value={prevS} onChange={setPrevS}
                      options={RECON_SAMPLES.map(([k, n]) => [k, nmT(n)])}/></div>
               <ReconPreview id={prevS} f={{ ...prefR, scr: "R' U' F ... R' U' F" }}/></div>
 
@@ -2077,11 +2096,11 @@ export default function DRFinderPlus(){
 
             <PSec title="Move count">
               <div className="prow col"><span>Count</span>
-                <Seg small value={pref.count} onChange={v=>setR({ count: v })}
+                <Seg label="Count" small value={pref.count} onChange={v=>setR({ count: v })}
                      options={[['total','total'],['step','step'],['both','step/total'],['none','off']]}/></div>
-              <div className={'sub-set' + (pref.count === 'none' ? ' dis' : '')}>
+              <div className={'sub-set' + (pref.count === 'none' ? ' dis' : '')} inert={(pref.count === 'none') ? '' : undefined}>
                 <Check on={pref.paren} onChange={v=>setR({ paren: v })}>Count in ( )</Check>
-                <div className={pref.count === 'total' ? 'dis' : ''}>
+                <div className={pref.count === 'total' ? 'dis' : ''} inert={(pref.count === 'total') ? '' : undefined}>
                   <Check on={!!pref.cancelN} onChange={v=>setR({ cancelN: v }, prevS === 'sh' ? null : 'ps')} help="cancelN">Cancellations as 8-1</Check></div></div>
             </PSec>
 
@@ -2090,14 +2109,14 @@ export default function DRFinderPlus(){
                 <input type="text" className="pin" value={pref.empty == null ? '.' : pref.empty} maxLength={4}
                        aria-label="Empty step" onChange={e=>setR({ empty: e.target.value })}/></div>
               <Check on={pref.rzpOwn !== false} onChange={v=>setR({ rzpOwn: v })} help="rzpOwn">RZP on own line</Check>
-              <div className={'sub-set' + (pref.rzpOwn !== false ? ' dis' : '')}>
+              <div className={'sub-set' + (pref.rzpOwn !== false ? ' dis' : '')} inert={(pref.rzpOwn !== false) ? '' : undefined}>
                 <Check on={!!pref.rzpComma} onChange={v=>setR({ rzpComma: v })} help="rzpComma">Comma after RZP</Check></div>
-              <div className={'sub-set prow' + (pref.rzpOwn !== false ? '' : ' dis')}><span>Named</span>
-                <Seg small raw inline value={pref.rzpLab || 'rzp'} onChange={v=>setR({ rzpLab: v })}
+              <div className={'sub-set prow' + (pref.rzpOwn !== false ? '' : ' dis')} inert={!(pref.rzpOwn !== false) ? '' : undefined}><span>Named</span>
+                <Seg label="Named" small raw inline value={pref.rzpLab || 'rzp'} onChange={v=>setR({ rzpLab: v })}
                      options={[['cls','DR-4c4e'],['rzp','RZP'],['rzpcls','RZP 4c4e']]}/></div>
               <Check on={pref.htrLine} onChange={v=>setR({ htrLine: v })} help="htrLine">Split finish at HTR</Check>
               <div className="prow"><span>Last line</span>
-                <Seg small raw inline value={pref.finLab === 'solved' ? 'solved' : 'finish'} onChange={v=>setR({ finLab: v })}
+                <Seg label="Last line" small raw inline value={pref.finLab === 'solved' ? 'solved' : 'finish'} onChange={v=>setR({ finLab: v })}
                      options={[['finish','finish'],['solved','solved']]}/></div>
             </PSec>
 
@@ -2105,12 +2124,12 @@ export default function DRFinderPlus(){
               {EO_AX_ROWS.map(([k, name, lab, smp]) => {
                 const ax = /\u2192/.test(lab) ? 'RL\u2192FB' : /\((\w+)/.exec(lab)[1];
                 return (<div className="prow col" key={k}><span>{name}</span>
-                  <Seg small raw value={pref[k] || 'off'} onChange={v=>setR({ [k]: v }, prevS === smp ? null : smp)}
+                  <Seg label={name} small raw value={pref[k] || 'off'} onChange={v=>setR({ [k]: v }, prevS === smp ? null : smp)}
                        options={[['off','off'],['ax',ax],['axis',ax + '-axis'],['paren','(' + ax + ')']]}/>
-                  {k === 'axSEO' && <div className={'sub-set' + (pref.axSEO && pref.axSEO !== 'off' ? '' : ' dis')}>
+                  {k === 'axSEO' && <div className={'sub-set' + (pref.axSEO && pref.axSEO !== 'off' ? '' : ' dis')} inert={!(pref.axSEO && pref.axSEO !== 'off') ? '' : undefined}>
                     <Check on={pref.seoSlice !== false} onChange={v=>setR({ seoSlice: v }, 'xs')}>Slice name (E-slice)</Check></div>}
-                  {k === 'axSH' && <div className={'sub-set prow' + (pref.axSH && pref.axSH !== 'off' ? '' : ' dis')}><span>Axes</span>
-                    <Seg small raw inline value={pref.shAxW || 'both'} onChange={v=>setR({ shAxW: v }, 'sh')}
+                  {k === 'axSH' && <div className={'sub-set prow' + (pref.axSH && pref.axSH !== 'off' ? '' : ' dis')} inert={!(pref.axSH && pref.axSH !== 'off') ? '' : undefined}><span>Axes</span>
+                    <Seg label="Axes" small raw inline value={pref.shAxW || 'both'} onChange={v=>setR({ shAxW: v }, 'sh')}
                          options={[['both','RL\u2192FB'],['from','RL'],['to','FB']]}/></div>}
                 </div>); })}
             </PSec>
@@ -2118,9 +2137,9 @@ export default function DRFinderPlus(){
             <PSec title="EO lines">
               <Check on={pref.seoXsYd !== false} onChange={v=>setR({ seoXsYd: v }, 'xs')}>Slice EO: EO-XsYd</Check>
               <div className="prow col"><span>Shiftable EO</span>
-                <Seg small raw value={pref.shLab || 'xs'} onChange={v=>setR({ shLab: v }, 'sh')}
+                <Seg label="Shiftable EO" small raw value={pref.shLab || 'xs'} onChange={v=>setR({ shLab: v }, 'sh')}
                      options={[['xs','EO-XsXd'],['name','Shiftable EO'],['both','Shiftable EO (EO-XsXd)']]}/></div>
-              <div className={pref.rzpOwn !== false && pref.rzpLab !== 'rzp' ? '' : 'dis'}
+              <div className={pref.rzpOwn !== false && pref.rzpLab !== 'rzp' ? '' : 'dis'} inert={!(pref.rzpOwn !== false && pref.rzpLab !== 'rzp') ? '' : undefined}
                    title="Shows on an RZP line of its own, named by its class">
                 <Check on={pref.zeroF} onChange={v=>setR({ zeroF: v }, 'ef')} help="zeroF">EO-free: 0fs / 0fd</Check></div>
               <Check on={pref.efTrgName !== false} onChange={v=>setR({ efTrgName: v }, 'ef')} help="efTrgName">EO-free: trigger name</Check>
@@ -2128,7 +2147,7 @@ export default function DRFinderPlus(){
             </PSec>
 
             <PSec title="DR lines">
-              <Seg small value={pref.drWord || 'space'} onChange={v=>setR({ drWord: v })}
+              <Seg label="DR line" small value={pref.drWord || 'space'} onChange={v=>setR({ drWord: v })}
                    options={[['space','DR 4b2 2e'],['dr','DR'],['sub','HTR subset'],['both','both']]}/>
               <Check on={!!pref.drAx} onChange={v=>setR({ drAx: v })}>DR axis</Check>
               <Check on={!!pref.drNoE} onChange={v=>setR({ drNoE: v })}>No edge count</Check>
@@ -2139,8 +2158,8 @@ export default function DRFinderPlus(){
             <PSec title={nmT('DR-Xs, pseudo DR and DR-0cXe lines')}>
               <Check on={pref.famSub !== false} onChange={v=>setR({ famSub: v }, prevS === 'ps' || prevS === 'sh' ? null : 'xs')}>HTR subset</Check>
               <Check on={!!pref.famCF} onChange={v=>setR({ famCF: v }, prevS === 'ps' || prevS === 'sh' ? null : 'xs')} help="cf">Colour and face</Check>
-              <div className={'prow' + (pref.famSub === false ? ' dis' : '')}><span>{nmT('DR-Xs')}</span>
-                <Seg small inline value={pref.xsStyle === 'short' ? 'short' : 'name'} onChange={v=>setR({ xsStyle: v }, 'xs')}
+              <div className={'prow' + (pref.famSub === false ? ' dis' : '')} inert={(pref.famSub === false) ? '' : undefined}><span>{nmT('DR-Xs')}</span>
+                <Seg label={nmT('DR-Xs')} small inline value={pref.xsStyle === 'short' ? 'short' : 'name'} onChange={v=>setR({ xsStyle: v }, 'xs')}
                      options={[['name','DR-1s' + sepOf(pref) + '4b2'],['short','4b2-1s']]}/></div>
               <p className="fam-ex"><code>{famLabel('DR-1s (FB, 4b2, layer UD)', pref)}</code><br/>
                 <code>{famLabel('pseudo DR (FB, 4b2, layer UD)', pref)}</code></p>
@@ -2150,18 +2169,21 @@ export default function DRFinderPlus(){
               <Check on={!!pref.scrLine} onChange={v=>setR({ scrLine: v })}>Scramble in Copy recon</Check>
               <Check on={pref.align} onChange={v=>setR({ align: v })}>Align comments</Check>
               <Check on={pref.full} onChange={v=>setR({ full: v })}>Whole solution line</Check>
-              <div className={'sub-set' + (pref.full ? '' : ' dis')}>
+              <div className={'sub-set' + (pref.full ? '' : ' dis')} inert={!(pref.full) ? '' : undefined}>
                 <Check on={pref.fullCount} onChange={v=>setR({ fullCount: v })}>with its move count</Check></div>
             </PSec>
             </>)}
             {prefPage === 'Display' && (<>
             <PSec title="Appearance">
               <div className="prow"><span>Theme</span>
-                <Seg small inline value={pref.theme} onChange={v=>setPref({ theme: v })}
+                <Seg label="Theme" small inline value={pref.theme} onChange={v=>setPref({ theme: v })}
                      options={[['dark','dark'],['light','light']]}/></div>
               <div className="prow"><span>Text size</span>
-                <Seg small inline value={pref.size} onChange={v=>setPref({ size: v })}
+                <Seg label="Text size" small inline value={pref.size} onChange={v=>setPref({ size: v })}
                      options={[['s','small'],['m','normal'],['l','large']]}/></div>
+              <div className="prow"><span>Button size</span>
+                <Seg label="Button size" small inline value={pref.btn || 'm'} onChange={v=>setPref({ btn: v })}
+                     options={[['m','normal'],['l','large'],['xl','larger']]}/></div>
               <div className="prow"><span>Object size</span>
                 <span className="zrow">
                   <input type="range" min={70} max={150} step={1} aria-label="Object size"
@@ -2171,7 +2193,7 @@ export default function DRFinderPlus(){
                   <button type="button" className="ghost" onClick={()=>setPref({ zoom: 1 })}>Default</button>
                 </span></div>
               <div className="prow"><span>Layout</span>
-                <Seg small inline value={pref.layout} onChange={v=>setPref({ layout: v })}
+                <Seg label="Layout" small inline value={pref.layout} onChange={v=>setPref({ layout: v })}
                      options={[['auto','auto'],['side','side by side'],['stack','one column']]}/></div>
             </PSec>
             <PSec title="Best solutions">
@@ -2181,21 +2203,21 @@ export default function DRFinderPlus(){
               <Check on={!!pref.frShow} onChange={v=>setPref({ frShow: v })} help="frShow">FR subsets in All results</Check>
             </PSec>
             <PSec title="(?) notes">
-              <Check on={pref.helpOn !== false} onChange={v=>setPref({ helpOn: v })}>(?) notes</Check>
-              <div className={'prow' + (pref.helpOn !== false ? '' : ' dis')}><span>Language</span>
-                <Seg small raw inline value={pref.helpLang === 'ja' ? 'ja' : 'en'} onChange={v=>setPref({ helpLang: v })}
+              <Check on={pref.helpOn !== false} onChange={v=>setPref({ helpOn: v })} aria="(?) notes">Show</Check>
+              <div className={'prow' + (pref.helpOn !== false ? '' : ' dis')} inert={!(pref.helpOn !== false) ? '' : undefined}><span>Language</span>
+                <Seg label="Language" small raw inline value={pref.helpLang === 'ja' ? 'ja' : 'en'} onChange={v=>setPref({ helpLang: v })}
                      options={[['en','English'],['ja','日本語']]}/></div>
             </PSec>
             <PSec title="Cube net">
-              <Check on={!!pref.net} onChange={v=>setPref({ net: v })}>Cube net</Check>
+              <Check on={!!pref.net} onChange={v=>setPref({ net: v })} aria="Cube net">Show</Check>
               <div className="prow"><span>Colours</span>
                 <button type="button" className="ghost" onClick={()=>setPref({ faceCol: { ...PREF_DEF.faceCol } })}>Default</button></div>
               {'UFRLBD'.split('').map(fc => {
                 const cur = (pref.faceCol || PREF_DEF.faceCol)[fc];
                 return (<div className="prow" key={fc}><span>{fc}</span>
-                  <span className="swr" role="radiogroup" aria-label={fc + ' face colour'}>
+                  <span className="swr" role="radiogroup" aria-label={fc + ' face colour'} onKeyDown={roveKey}>
                     {Object.keys(CUBE_COL).map(c => (
-                      <button type="button" key={c} role="radio" aria-checked={cur === c} aria-label={c}
+                      <button type="button" key={c} role="radio" aria-checked={cur === c} aria-label={c} tabIndex={cur === c ? 0 : -1}
                               title={c} className={'sw-c' + (cur === c ? ' on' : '')} style={{ '--sc': CUBE_COL[c] }}
                               onClick={()=>setPref({ faceCol: { ...(pref.faceCol || PREF_DEF.faceCol), [fc]: c } })}/>))}
                   </span></div>); })}
@@ -2203,7 +2225,6 @@ export default function DRFinderPlus(){
             </PSec>
             </>)}
             {prefPage === 'Methods' && (<>
-            <p className="note">A method taken out is not searched and leaves the settings panel; a family with none left loses its tab. Its own settings are kept for when it comes back.</p>
             {[['DR', [['edh', 'EO (EDH)'], ['ar', 'AR'], ['wa', 'wrong-axis'], ['ef', 'EO-free']]],
               ['DR-Xs', [['xsSe', 'Slice EO'], ['xsCo', 'CO first']]],
               ['pseudo DR', [['psEo', 'EO'], ['ps08', 'EO-0s8d']]],
@@ -2216,7 +2237,7 @@ export default function DRFinderPlus(){
             <PSec title="Finish">
               <div className="prow"><span className="chk-l"><span>Max moves of a solution</span><Help k="maxSol" name="Max moves of a solution"/></span>
                 <span className="maxsol">
-                  <NumIn min={10} max={40} label="Max moves of a solution" placeholder="\u221e"
+                  <NumIn min={10} max={40} label="Max moves of a solution" placeholder="∞"
                          value={capOf() || null}
                          onCommit={v=>{ const c = v >= 10 && v <= 40 ? v : 0; setPref({ maxSolF: { dr: c, xs: c, ps: c, zc: c } }); }}/>
                   <button type="button" className={'ghost' + (capOf() ? '' : ' on')}
@@ -2230,41 +2251,25 @@ export default function DRFinderPlus(){
               <Check on={pref.askRe !== false} onChange={v=>setPref({ askRe: v })} help="askRe">Ask to search again</Check>
             </PSec>
             </>)}
-          </div>
-        </div>
-      </div>)}
+      </Dialog>)}
 
       {openXsT && (
-      <div className="modal-bg" onClick={()=>setOpenXsT(false)}>
-        <div className="modal" onClick={e=>e.stopPropagation()}>
-          <div className="modal-hd">
-            <span>{nmT('DR-Xs triggers')}</span>
-            <button type="button" className="ghost" onClick={()=>{setXsTrg(TRG.map(()=>true)); setXsFeTrg(A.XS_FE_TRIGGERS.map(()=>true));}}>All</button>
+      <Dialog onClose={()=>setOpenXsT(false)} title={<>{nmT('DR-Xs triggers')}</>} cls="pref" many
+        actions={<><button type="button" className="ghost" onClick={()=>{setXsTrg(TRG.map(()=>true)); setXsFeTrg(A.XS_FE_TRIGGERS.map(()=>true));}}>All</button>
             <button type="button" className="ghost" onClick={()=>{setXsTrg(TRG.map(()=>false)); setXsFeTrg(A.XS_FE_TRIGGERS.map(()=>false));}}>None</button>
-            <button type="button" className="ghost" onClick={()=>{setXsTrg(null); setXsFeTrg(null); ctlXs.reset();}}>Default</button>
-            <button type="button" className="mclose" aria-label="Close" onClick={()=>setOpenXsT(false)}>&times;</button>
-          </div>
-          <div className="modal-body pref">
+            <button type="button" className="ghost" onClick={()=>{setXsTrg(null); setXsFeTrg(null); ctlXs.reset();}}>Default</button></>}>
             <DrmHd ctl={ctlXs}/>
             <h3>DR triggers</h3>
-            <TrgRows trg={xsTrgE} set={setXsTrg} lim={ctlXs.lim}/>
+            <TrgRows trg={xsTrgE} set={setXsTrg} lim={ctlXs.lim} sub/>
             <h3>{nmT('DR-Xs triggers')}</h3>
-            {A && <GroupRows trg={xsFeE} set={setXsFeTrg} lim={ctlXs.lim}
+            {A && <GroupRows sub trg={xsFeE} set={setXsFeTrg} lim={ctlXs.lim}
                        items={A.XS_FE_TRIGGERS.map((t, i) => ({ label: t, drm: A.XS_FE_CLASS[i], n: nMoves(t) }))}/>}
-          </div>
-        </div>
-      </div>)}
+      </Dialog>)}
 
       {openHist && (
-      <div className="modal-bg" onClick={()=>setOpenHist(false)}>
-        <div className="modal" onClick={e=>e.stopPropagation()}>
-          <div className="modal-hd">
-            <span>Past scrambles</span>
-            {hist.length > 0 && <button type="button" className="ghost" onClick={()=>{
-              if(window.confirm('Remove all ' + hist.length + ' past scrambles?')) histSet(() => []); }}>Clear all</button>}
-            <button type="button" className="mclose" aria-label="Close" onClick={()=>setOpenHist(false)}>&times;</button>
-          </div>
-          <div className="modal-body">
+      <Dialog onClose={()=>setOpenHist(false)} title={<>Past scrambles</>}
+        actions={<>{hist.length > 0 && <button type="button" className="ghost" onClick={()=>{
+              if(window.confirm('Remove all ' + hist.length + ' past scrambles?')) histSet(() => []); }}>Clear all</button>}</>}>
             {hist.length ? (
             <ul className="hist">
               {hist.map(x => (
@@ -2273,57 +2278,42 @@ export default function DRFinderPlus(){
                         onClick={()=>{ setScr(x.s); setOpenHist(false); }} title="Put this scramble in the box">
                   <code>{x.s}</code><small>{histTime(x.t)}</small>
                 </button>
-                <button type="button" className="hx" aria-label="Remove" title="Remove"
-                        onClick={()=>histSet(h => h.filter(y => y.s !== x.s))}>&times;</button>
+                <button type="button" className="hx" aria-label={'Remove ' + x.s} title="Remove"
+                        onClick={e=>{ const d = e.currentTarget.closest('[role=dialog]'); histSet(h => h.filter(y => y.s !== x.s)); if(d) d.focus(); say('Removed'); }}>
+                  <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"/></svg></button>
               </li>))}
             </ul>)
-            : <p className="hist-e">No scrambles yet. Each scramble you search is kept here.</p>}
-          </div>
-        </div>
-      </div>)}
+            : <p className="hist-e">None yet</p>}
+      </Dialog>)}
 
       {openEO && (
-      <div className="modal-bg" onClick={()=>setOpenEO(false)}>
-        <div className="modal" onClick={e=>e.stopPropagation()}>
-          <div className="modal-hd">
-            <span>{nmT({ dr:'EO details', ps:'pseudo DR: EO details', zc:'DR-0cXe: EO details' }[openEO])}</span>
-            <button type="button" className="ghost" onClick={()=>{eoD.setPair(true);eoD.setPairMax(4);eoD.setN68(N68());}}>Default</button>
-            <button type="button" className="mclose" aria-label="Close" onClick={()=>setOpenEO(false)}>&times;</button>
-          </div>
-          <div className="modal-body">
+      <Dialog onClose={()=>setOpenEO(false)} title={<>{nmT({ dr:'EO details', ar:'AR: EO details', ps:'pseudo DR: EO details', zc:'DR-0cXe: EO details' }[openEO])}</>}
+        actions={<><button type="button" className="ghost" onClick={()=>{eoD.setPair(true);eoD.setPairMax(4);eoD.setN68(N68());}}>Default</button></>}>
             <Check on={eoD.pair} onChange={eoD.setPair} help="eoDet">FB-type EO</Check>
             {eoD.pair && <Slider label="Max moves" value={eoD.pairMax} max={5}
                                color="var(--eo)" onChange={eoD.setPairMax}/>}
             <div className="nis-sec"/>
-            <div className={eoD.niss ? '' : 'dis'}>
+            <div className={eoD.niss ? '' : 'dis'} inert={!(eoD.niss) ? '' : undefined}>
               <Check on={eoD.n68[6]} onChange={v=>eoD.setN68({ ...eoD.n68, 6: v })} help="niss6">NISS 6EO</Check>
               <Check on={eoD.n68[8]} onChange={v=>eoD.setN68({ ...eoD.n68, 8: v })} help="niss8">NISS 8EO</Check>
             </div>
-          </div>
-        </div>
-      </div>)}
+      </Dialog>)}
 
       {openRzpD && (
-      <div className="modal-bg" onClick={()=>setOpenRzpD(false)}>
-        <div className="modal" onClick={e=>e.stopPropagation()}>
-          <div className="modal-hd">
-            <span>DR: NISS</span>
-            <button type="button" className="ghost" onClick={()=>{ setRzpBefore(true); setRzpBy('all'); setRzpByLen(3); setRzpByN(50); setRzpDuring(false);
-              setArmSw(false); setArmMode('sub7'); setArmPct(30); setArmThr({}); setArmForce({}); }}>Default</button>
-            <button type="button" className="mclose" aria-label="Close" onClick={()=>setOpenRzpD(false)}>&times;</button>
-          </div>
-          <div className="modal-body">
+      <Dialog onClose={()=>setOpenRzpD(false)} title={<>DR: NISS</>}
+        actions={<><button type="button" className="ghost" onClick={()=>{ setRzpBefore(true); setRzpBy('all'); setRzpByLen(3); setRzpByN(50); setRzpDuring(false);
+              setArmSw(false); setArmMode('sub7'); setArmPct(30); setArmThr({}); setArmForce({}); }}>Default</button></>}>
             <NissBox before={rzpBefore} setBefore={setRzpBefore} by={rzpBy} setBy={setRzpBy} len={rzpByLen} setLen={setRzpByLen}
                      n={rzpByN} setN={setRzpByN} during={rzpDuring} setDuring={setRzpDuring}
                      cnt={rzpBy === 'count' ? cntOf({ kind: 'eo', max: eoMax, niss: nissEO, pair: pairEO ? pairEOMax : 0, n68: niss68 }) : null}/>
             <div className="nis-sec"/>
             <Check on={armSw} onChange={setArmSw} help="armSw">ARM + pairs switch</Check>
-            <div className={'prow' + (armSw ? '' : ' dis')}><span>Rule</span>
-              <Seg small value={armMode} options={[['sub7','sub-7 rate'],['table','table'],['custom','custom']]}
+            <div className={'prow' + (armSw ? '' : ' dis')} inert={!(armSw) ? '' : undefined}><span>Rule</span>
+              <Seg label="Rule" small value={armMode} options={[['sub7','sub-7 rate'],['table','table'],['custom','custom']]}
                    onChange={m => { if(m === 'custom' && !Object.keys(armThr).length && A)
                        setArmThr(armThr30);          // the custom rule starts from sub-7 rate 30 %
                      setArmMode(m); }}/></div>
-            <div className={'prow' + (armSw && armMode === 'sub7' ? '' : ' dis')}><span className="chk-l"><span>Min sub-7</span><Help k="armPct" name="Min sub-7"/></span>
+            <div className={'prow' + (armSw && armMode === 'sub7' ? '' : ' dis')} inert={!(armSw && armMode === 'sub7') ? '' : undefined}><span className="chk-l"><span>Min sub-7</span><Help k="armPct" name="Min sub-7"/></span>
               <span className="zrow">
                 <input type="range" min={0} max={100} step={5} aria-label="Min sub-7"
                        value={armPct} onChange={e=>setArmPct(+e.target.value)}/>
@@ -2368,29 +2358,36 @@ export default function DRFinderPlus(){
                   return td && td.dataset.cls === cls ? +td.dataset.thr : null; };
                 const chip = (arm, at) => { const k = cls + '|' + arm, d = armDrag && armDrag.k === k ? armDrag : null;
                   const v = at >= 0 ? rate(arm, at) : null;
-                  return <button type="button" key={arm} className={'arm-c arm-b' + (d && d.moved ? ' drag' : '')}
+                  return <button type="button" aria-pressed={armSel === k} className={'arm-c arm-b' + (d && d.moved ? ' drag' : '')}
                     aria-label={arName(arm) + (at >= 0 ? ', switches at ' + at + ' pairs or more' : ', never switches') + '. Arrow keys move it.'}
                     style={d && d.moved ? { transform: 'translate(' + d.dx + 'px,' + d.dy + 'px)' } : undefined}
                     onKeyDown={e => { const r = rows.indexOf(at);
-                      if(e.key === 'ArrowUp' && r > 0){ e.preventDefault(); setThr(arm, rows[r - 1]); }
-                      if(e.key === 'ArrowDown' && r < rows.length - 1){ e.preventDefault(); setThr(arm, rows[r + 1]); } }}
+                      if(e.key === 'ArrowUp' && r > 0){ e.preventDefault(); step(arm, r - 1, '.arm-b'); }
+                      if(e.key === 'ArrowDown' && r < rows.length - 1){ e.preventDefault(); step(arm, r + 1, '.arm-b'); } }}
                     onPointerDown={e => { if(e.button) return; try{ e.currentTarget.setPointerCapture(e.pointerId); }catch(_){}
                       setArmDrag({ k, x0: e.clientX, y0: e.clientY, dx: 0, dy: 0, moved: false, over: at }); }}
                     onPointerMove={e => { if(!d) return; const dx = e.clientX - d.x0, dy = e.clientY - d.y0;
                       setArmDrag({ ...d, dx, dy, moved: d.moved || Math.hypot(dx, dy) > 5, over: rowAt(e) }); }}
                     onPointerUp={e => { if(!d) return; const to = d.moved ? rowAt(e) : null;
-                      setArmDrag(null); if(to != null && to !== at) setThr(arm, to); }}
+                      setArmDrag(null); if(!d.moved) setArmSel(o => o === k ? null : k); if(to != null && to !== at) setThr(arm, to); }}
                     onPointerCancel={() => setArmDrag(null)}>{arName(arm)}{v != null && <> <i>{v.toFixed(1)}%</i></>}</button>; };
+                // a chip with its Up / Down buttons once pressed; the focus goes with it to its new row
+                const step = (arm, r, what) => { setThr(arm, rows[r]); const q = '[data-arm="' + cls + '|' + arm + '"] ' + what;
+                  setTimeout(() => { const el = document.querySelector(q) ; if(el) (el.disabled ? el.parentElement.querySelector('.arm-b') : el).focus(); }, 0); };
+                const picked = (arm, at) => { const r = rows.indexOf(at), k = cls + '|' + arm;
+                  return <span key={arm} className="arm-pk" data-arm={k}>{chip(arm, at)}{armSel === k && <>
+                    <button type="button" className="ghost up" disabled={r <= 0} aria-label={'Move ' + arName(arm) + ' up'} onClick={() => step(arm, r - 1, '.up')}><span aria-hidden="true">↑</span></button>
+                    <button type="button" className="ghost dn" disabled={r >= rows.length - 1} aria-label={'Move ' + arName(arm) + ' down'} onClick={() => step(arm, r + 1, '.dn')}><span aria-hidden="true">↓</span></button></>}</span>; };
                 return custom ? (
                   <table className="arm-t">
-                    <thead><tr><th>pairs</th><th>switches at this many pairs or more</th></tr></thead>
+                    <thead><tr><th scope="col">pairs</th><th scope="col">switches at this many pairs or more</th></tr></thead>
                     <tbody>{rows.map(pr => (
                       <tr key={pr}><td>{pr >= 0 ? pr : 'never'}</td>
                         <td data-thr={pr} data-cls={cls} className={armDrag && armDrag.moved && armDrag.k.startsWith(cls + '|') && armDrag.over === pr ? 'arm-over' : ''}>
-                          {arms.filter(a => thr(a) === pr).map(a => chip(a, pr))}</td></tr>))}</tbody>
+                          {arms.filter(a => thr(a) === pr).map(a => picked(a, pr))}</td></tr>))}</tbody>
                   </table>) : (
                   <table className="arm-t">
-                    <thead><tr><th>pairs</th><th>switch</th><th>do not switch</th></tr></thead>
+                    <thead><tr><th scope="col">pairs</th><th scope="col">switch</th><th scope="col">do not switch</th></tr></thead>
                     <tbody>{pairs.map(pr => {
                       const row = cells.filter(c => c.p === pr).sort((x, y) => y.v - x.v);
                       const yes = row.filter(c => passes(cls, c)), no = row.filter(c => !passes(cls, c));
@@ -2402,8 +2399,8 @@ export default function DRFinderPlus(){
                   </table>); };
               return (<div className={armSw ? '' : 'dimmed'}>
                 <div className="arm-hd">
-                  <h3 className="arm-h">Switch rule {armMode === 'sub7' ? 'at sub-7 ≥ ' + armPct + '%' : custom ? '(custom)' : 'by the table'}</h3>
-                  <span className="arm-all">all classes
+                  <h3 className="arm-h chk-l">Switch rule<Help k="armTbl" name="Switch rule"/></h3>
+                  <span className="arm-all" role="group" aria-label="All classes">all
                     <button type="button" className="ghost" onClick={() => setForce(classes, 'rule')}>Rule</button>
                     <button type="button" className="ghost" onClick={() => setForce(classes, 'always')}>Always</button>
                     <button type="button" className="ghost" onClick={() => setForce(classes, 'never')}>Never</button></span>
@@ -2415,23 +2412,19 @@ export default function DRFinderPlus(){
                       <button type="button" className="opener" aria-expanded={op} onClick={() => setArmOpenC(o => ({ ...o, [cls]: !o[cls] }))}>
                         <span className="mv">{drmT('DR-' + cls)}</span>
                         <span className="cnt">{sumOf(cls)}</span>
-                        <span className={'chev' + (op ? ' dn' : '')}>{'›'}</span>
+                        <Chev open={op}/>
                       </button>
-                      <Seg small value={forceOf(cls)} onChange={v => setForce([cls], v)}
+                      <Seg label={'Switch rule, ' + drmT('DR-' + cls)} small value={forceOf(cls)} onChange={v => setForce([cls], v)}
                            options={[['rule', 'Rule'], ['always', 'Always'], ['never', 'Never']]}/>
                     </div>
                     <LazyFold open={op}><div className={'arm-in' + (armForce[cls] ? ' dimmed' : '')}>
-                      {custom && <p className="note">Drag an ARM to the fewest pairs it switches at.</p>}
                       {tableOf(cls)}
-                      {armMode === 'table' && !(A && A.ARM_RULES[cls]) && <p className="note">The table has no rule for this class, so it is not cut.</p>}
+                      {armMode === 'table' && !(A && A.ARM_RULES[cls]) && <p className="note">No rule: always switches</p>}
                     </div></LazyFold>
                   </div>); })}
-                <p className="note">After the switch: DR-XcYe of the RZP. AR-XcYe: X corners whose DR-colour sticker faces the third axis, Y DR-slice edges in the third axis's slice. % is the chance of a DR in 6 moves or fewer. Always / Never: that class switches always / never, whatever its ARM and pairs (the rule is kept for the others).</p>
               </div>);
             })()}
-          </div>
-        </div>
-      </div>)}
+      </Dialog>)}
 
       {openSub && (() => {
         const dr = qtFam === 'dr';
@@ -2445,33 +2438,24 @@ export default function DRFinderPlus(){
         const putM = (subs, es, v) => { if(!Number.isFinite(v)) return; setSubLim(o => { const q = { ...o };
           for(const n of subs) for(const e of es) q[n + ',' + e + 'e'] = v; return q; }); };
         const mvCell = (label, lo, hi, on) => dr && (
-          <div className={'hq-mv' + (subOn ? '' : ' dimmed')}>
+          <div className={'hq-mv' + (subOn ? '' : ' dimmed')} inert={subOn ? undefined : ''}>
             <CellRange label={label} lo={lo} hi={hi} min={SUB_MIN} max={A.SUB_MAX} onChange={on}/>
             <span className="sub-v">{lo === hi ? lo : lo + '–' + hi}</span>
           </div>);
         return (
-      <div className="modal-bg" onClick={close}>
-        <div className="modal" onClick={e=>e.stopPropagation()}>
-          <div className="modal-hd">
-            <span>{dr ? 'HTR subsets' : nmT({ xs:'DR-Xs: ', ps:'pseudo DR: ', zc:'DR-0cXe: ' }[qtFam]) + 'QT limits'}</span>
-            <button type="button" className="ghost" onClick={()=>{
+      <Dialog onClose={close} title={<>{dr ? 'HTR subsets' : nmT({ xs:'DR-Xs: ', ps:'pseudo DR: ', zc:'DR-0cXe: ' }[qtFam]) + 'QT limits'}</>}
+        actions={<><button type="button" className="ghost" onClick={()=>{
               if(dr){ setSubOn(true); setSubLim({...A.SUB_DEF}); }
-              setQtSub(QT_DEF()); }}>Default</button>
-            <button type="button" className="mclose" aria-label="Close" onClick={close}>&times;</button>
-          </div>
-          <div className="modal-body">
+              setQtSub(QT_DEF()); }}>Default</button></>}>
             {!dr && <>
               <div className="dsec-hd"><span>count<Help k="qtMode" name="QT count"/></span>
-                <Seg small value={qtModeF[qtFam]} onChange={v=>setQtModeF(o=>({ ...o, [qtFam]: v }))}
+                <Seg label="QT count" small value={qtModeF[qtFam]} onChange={v=>setQtModeF(o=>({ ...o, [qtFam]: v }))}
                      options={[['from', 'from ' + nmT(QT_FAM_NAME[qtFam])], ['after', 'after DR']]}/></div>
-              <p className="qtnote">{qtModeF[qtFam] === 'from'
-                ? nmT('Every quarter turn from the ' + QT_FAM_NAME[qtFam] + ' on, against its own subset (the slices, layer turns and triggers not counted). The table is shared by all DR types.')
-                : 'The quarter turns after the DR, against the DR\'s subset. The table is shared by all DR types.'}</p>
             </>}
             {dr && <div className="dsec-hd"><span>Moves<Help k="sub" name="HTR subset limits"/></span>
               <Switch on={subOn} onChange={setSubOn} label="HTR subset limits"/></div>}
             <div className="dsec-hd hq-all"><span>QT, all<Help k="qtLim" name="QT limits"/></span>
-              <Seg small value={qtAll} onChange={v=>setQtSub(qtSetAll(v))} options={QT_OPT}/></div>
+              <Seg label="QT, all" small value={qtAll} onChange={v=>setQtSub(qtSetAll(v))} options={QT_OPT}/></div>
             <div className="hq">
               <div className={'hq-row hd' + (dr ? '' : ' qo')}><span>HTR subset</span>{dr && <span>moves</span>}<span>QT</span></div>
               {SUB_GROUPS.map(gr => {
@@ -2487,10 +2471,10 @@ export default function DRFinderPlus(){
                     <button type="button" className="opener" aria-expanded={multi ? open : undefined} disabled={!multi}
                             onClick={()=>setOpenSubG(o=>({ ...o, [gr.k]: !o[gr.k] }))}>
                       <span className="mv">{gr.label}</span>
-                      {multi && <span className={'chev' + (open ? ' dn' : '')}>{'›'}</span>}
+                      {multi && <Chev open={open}/>}
                     </button>
                     {mvCell(gr.label, lo, hi, v => putM(gr.subs, gr.e, v))}
-                    <Seg small raw value={qv} onChange={v=>putQ(gr.subs, gr.e, true, v)} options={qtO(m)}/>
+                    <Seg label={'QT, ' + gr.label} small raw value={qv} onChange={v=>putQ(gr.subs, gr.e, true, v)} options={qtO(m)}/>
                   </div>
                   {multi && <LazyFold open={open}>
                     <div className="hq-sub">
@@ -2499,31 +2483,22 @@ export default function DRFinderPlus(){
                         <div className={'hq-row' + (dr ? '' : ' qo')} key={e} style={{ '--c': STAGE_C.dr }}>
                           <span className="hq-nm">{nm}</span>
                           {mvCell(nm, v, v, x => putM(gr.subs, [e], x))}
-                          <Seg small raw value={one(gr.subs.map(n => qtLook(qtSub, n, e)))}
+                          <Seg label={'QT, ' + nm} small raw value={one(gr.subs.map(n => qtLook(qtSub, n, e)))}
                                onChange={x=>putQ(gr.subs, [e], false, x)} options={qtO(qtMinNE(gr.subs[0], e))}/>
                         </div>); })}
                     </div></LazyFold>}
                 </div>); })}
             </div>
-            <p className="note">{dr ? 'Moves: the longest DR kept in each HTR subset. ' : ''}QT: the most quarter turns after the DR (the subset's least, +2, or any). Open a subset for one setting per bad-edge count.{dr ? '' : ' The table is the one in the DR tab\'s HTR subsets.'}</p>
-          </div>
-        </div>
-      </div>); })()}
+      </Dialog>); })()}
 
       {openDrD && (
-      <div className="modal-bg" onClick={()=>setOpenDrD(false)}>
-        <div className="modal" onClick={e=>e.stopPropagation()}>
-          <div className="modal-hd">
-            <span>DR details</span>
-            <button type="button" className="ghost" onClick={()=>{
-              setDrPerOn(false); setDrPer(7); setDrPerSame(true); setDrPerR(DRPER_DEF); setSpanOn(false); setSpan(1); }}>Default</button>
-            <button type="button" className="mclose" aria-label="Close" onClick={()=>setOpenDrD(false)}>&times;</button>
-          </div>
-          <div className="modal-body pref det">
+      <Dialog onClose={()=>setOpenDrD(false)} title={<>DR details</>} cls="pref det"
+        actions={<><button type="button" className="ghost" onClick={()=>{
+              setDrPerOn(false); setDrPer(7); setDrPerSame(true); setDrPerR(DRPER_DEF); setSpanOn(false); setSpan(1); }}>Default</button></>}>
             <section>
               <div className="dsec-hd"><h3 className="chk-l">Step limit<Help k="drPer" name="Step limit"/></h3><Switch on={drPerOn} onChange={setDrPerOn} label="Step limit"/></div>
-              <div className={drPerOn ? '' : 'dis'}>
-                <Seg small value={drPerSame ? 'same' : 'each'} onChange={k=>{
+              <div className={drPerOn ? '' : 'dis'} inert={!(drPerOn) ? '' : undefined}>
+                <Seg label="Step limit" small value={drPerSame ? 'same' : 'each'} onChange={k=>{
                        if(k === 'each' && drPerSame) setDrPerR({ edh: drPer, ar: drPer, wa: drPer, ef: drPer });
                        setDrPerSame(k === 'same'); }}
                      options={[['same', 'same for all'], ['each', 'by route']]}/>
@@ -2536,41 +2511,25 @@ export default function DRFinderPlus(){
             </section>
             <section>
               <div className="dsec-hd"><h3 className="chk-l">From one RZP<Help k="span" name="From one RZP"/></h3><Switch on={spanOn} onChange={setSpanOn} label="From one RZP"/></div>
-              <div className={spanOn ? '' : 'dis'}>
-                <Seg value={span} onChange={setSpan} options={[0, 1, 2].map(n => [n, 'shortest +' + n])}/>
+              <div className={spanOn ? '' : 'dis'} inert={!(spanOn) ? '' : undefined}>
+                <Seg label="From one RZP" value={span} onChange={setSpan} options={[0, 1, 2].map(n => [n, 'shortest +' + n])}/>
               </div>
             </section>
-          </div>
-        </div>
-      </div>)}
+      </Dialog>)}
 
       {openBrk && (
-      <div className="modal-bg" onClick={()=>setOpenBrk(false)}>
-        <div className="modal" onClick={e=>e.stopPropagation()}>
-          <div className="modal-hd">
-            <span>DR-breaking</span>
-            <button type="button" className="ghost" onClick={()=>{ setBrkOn(false); setBrkT(BRK_DEF); }}>Default</button>
-            <button type="button" className="mclose" aria-label="Close" onClick={()=>setOpenBrk(false)}>&times;</button>
-          </div>
-          <div className="modal-body pref det">
+      <Dialog onClose={()=>setOpenBrk(false)} title={<>DR-breaking</>} cls="pref det"
+        actions={<><button type="button" className="ghost" onClick={()=>{ setBrkOn(false); setBrkT(BRK_DEF); }}>Default</button></>}>
             <section>
               <div className="dsec-hd"><h3 className="chk-l">DR-breaking<Help k="brk" name="DR-breaking"/></h3><Switch on={brkOn} onChange={setBrkOn} label="DR-breaking"/></div>
               <div>
                 <BrkOpts t={brkT} setT={setBrkT} off={!brkOn}/>
               </div>
             </section>
-          </div>
-        </div>
-      </div>)}
+      </Dialog>)}
 
       {openPre && (
-      <div className="modal-bg" onClick={()=>setOpenPre(false)}>
-        <div className="modal" onClick={e=>e.stopPropagation()}>
-          <div className="modal-hd">
-            <span>Presets</span>
-            <button type="button" className="mclose" aria-label="Close" onClick={()=>setOpenPre(false)}>&times;</button>
-          </div>
-          <div className="modal-body pref">
+      <Dialog onClose={()=>setOpenPre(false)} title={<>Presets</>} cls="pref">
             <PSec title="Ready-made">
             {BUILTIN.map(([n, note, mk]) => { const cur = openPre && sameSnap(snapNow(), mk());
               return (
@@ -2578,7 +2537,7 @@ export default function DRFinderPlus(){
                 <span className="pre-nm">{n}{cur && <span className="pre-cur">in use</span>}
                   <span className="pre-note">{note}</span></span>
                 <span className="pre-bt">
-                  <button type="button" className="ghost" onClick={()=>{ loadSnap(mk()); setOpenPre(false); }}>Load</button>
+                  <button type="button" className="ghost" aria-label={'Load ' + n} onClick={()=>{ loadSnap(mk()); setOpenPre(false); }}>Load</button>
                 </span></div>); })}
             </PSec>
             <PSec title="Saved">
@@ -2586,76 +2545,54 @@ export default function DRFinderPlus(){
                      aria-label="Preset name" onChange={e=>setPreName(e.target.value)}/>
               <button type="button" className="ghost" disabled={!preName.trim()}
                       onClick={()=>{ savePresets({ ...presets, [preName.trim()]: snapNow() }); setPreName(''); }}>
-                Save the current settings</button></div>
-            {Object.keys(presets).length === 0 && <p className="stat">No presets yet.</p>}
+                Save</button></div>
             {Object.keys(presets).sort().map(n => (
               <div className="prow" key={n}><span>{n}</span>
                 <span className="pre-bt">
-                  <button type="button" className="ghost" onClick={()=>{ loadSnap(presets[n]); setOpenPre(false); }}>Load</button>
-                  <button type="button" className="ghost" onClick={()=>{ savePresets({ ...presets, [n]: snapNow() }); }}>Overwrite</button>
-                  <button type="button" className="ghost" onClick={()=>{ const p = { ...presets }; delete p[n]; savePresets(p); }}>Delete</button>
+                  <button type="button" className="ghost" aria-label={'Load ' + n} onClick={()=>{ loadSnap(presets[n]); setOpenPre(false); }}>Load</button>
+                  <button type="button" className="ghost" aria-label={'Overwrite ' + n} onClick={()=>{ savePresets({ ...presets, [n]: snapNow() }); say('Overwritten'); }}>Overwrite</button>
+                  <button type="button" className="ghost" aria-label={'Delete ' + n} onClick={e=>{ const p = { ...presets }, d = e.currentTarget.closest('[role=dialog]'); delete p[n]; savePresets(p); if(d) d.focus(); say('Deleted'); }}>Delete</button>
                 </span></div>))}
             </PSec>
             {fileSec()}
-          </div>
-        </div>
-      </div>)}
+      </Dialog>)}
 
       {openSeo && (
-      <div className="modal-bg" onClick={()=>setOpenSeo(false)}>
-        <div className="modal" onClick={e=>e.stopPropagation()}>
-          <div className="modal-hd">
-            <span>Slice EO details</span>
-            <button type="button" className="ghost" onClick={()=>{ setXsSeoNiss(true); setXsSnOn(false); setXsSn(1); setXsSmOn(false); setXsSm(1); }}>Default</button>
-            <button type="button" className="mclose" aria-label="Close" onClick={()=>setOpenSeo(false)}>&times;</button>
-          </div>
-          <div className="modal-body">
+      <Dialog onClose={()=>setOpenSeo(false)} title={<>Slice EO details</>}
+        actions={<><button type="button" className="ghost" onClick={()=>{ setXsSeoNiss(true); setXsSnOn(false); setXsSn(1); setXsSmOn(false); setXsSm(1); }}>Default</button></>}>
             <div className="dsec-hd"><h3 className="chk-l">NISS slice EO</h3>
               <Switch on={xsSeoNiss} onChange={setXsSeoNiss} label="NISS slice EO"/></div>
-            <div className={'dsec-hd' + (xsSeoNiss ? '' : ' dis')}><h3 className="chk-l">NISS slice EO limit<Help k="seoNissLim" name="NISS slice EO limit"/></h3>
+            <div className={'dsec-hd' + (xsSeoNiss ? '' : ' dis')} inert={!(xsSeoNiss) ? '' : undefined}><h3 className="chk-l">NISS slice EO limit<Help k="seoNissLim" name="NISS slice EO limit"/></h3>
               <Switch on={xsSnOn} onChange={setXsSnOn} label="NISS slice EO limit"/></div>
-            <div className={xsSeoNiss && xsSnOn ? '' : 'dis'}>
+            <div className={xsSeoNiss && xsSnOn ? '' : 'dis'} inert={!(xsSeoNiss && xsSnOn) ? '' : undefined}>
               <Slider label="Max moves" value={xsSn} max={2} color="var(--eo)" onChange={setXsSn} fixed/>
             </div>
             <div className="dsec-hd"><h3 className="chk-l">Misoriented limit<Help k="seoMisLim" name="Misoriented limit"/></h3>
               <Switch on={xsSmOn} onChange={setXsSmOn} label="Misoriented limit"/></div>
-            <div className={xsSmOn ? '' : 'dis'}>
+            <div className={xsSmOn ? '' : 'dis'} inert={!(xsSmOn) ? '' : undefined}>
               <Slider label="Max moves" value={xsSm} max={2} color="var(--eo)" onChange={setXsSm} fixed/>
             </div>
-          </div>
-        </div>
-      </div>)}
+      </Dialog>)}
 
       {openSpan && (
-      <div className="modal-bg" onClick={()=>setOpenSpan(false)}>
-        <div className="modal" onClick={e=>e.stopPropagation()}>
-          <div className="modal-hd">
-            <span>{nmT(({ dr:'DR', xs:'DR-Xs', ps:'pseudo DR', zc:'DR-0cXe' })[openSpan])} details</span>
-            <button type="button" className="ghost" onClick={()=>{ spanSet(openSpan, { on: false, n: 1 }); if(openSpan === 'ps') setPsAfter(7); }}>Default</button>
-            <button type="button" className="mclose" aria-label="Close" onClick={()=>setOpenSpan(false)}>&times;</button>
-          </div>
-          <div className="modal-body">
+      <Dialog onClose={()=>setOpenSpan(false)} title={<>{nmT(({ dr:'DR', xs:'DR-Xs', ps:'pseudo DR', zc:'DR-0cXe' })[openSpan])} details</>}
+        actions={<><button type="button" className="ghost" onClick={()=>{ spanSet(openSpan, { on: false, n: 1 }); if(openSpan === 'ps') setPsAfter(7); }}>Default</button></>}>
             <div className="dsec-hd"><h3 className="chk-l">From one {openSpan === 'xs' ? 'RZP-Xs' : 'RZP'}<Help k="span" name="From one RZP"/></h3>
               <Switch on={spanGet(openSpan).on} onChange={v=>spanSet(openSpan, { on: v })} label="From one RZP"/></div>
-            <div className={spanGet(openSpan).on ? '' : 'dis'}>
-              <Seg value={spanGet(openSpan).n} onChange={v=>spanSet(openSpan, { n: v })} options={[0, 1, 2, 3].map(n => [n, 'shortest +' + n])}/>
+            <div className={spanGet(openSpan).on ? '' : 'dis'} inert={!(spanGet(openSpan).on) ? '' : undefined}>
+              <Seg label="From one RZP" value={spanGet(openSpan).n} onChange={v=>spanSet(openSpan, { n: v })} options={[0, 1, 2, 3].map(n => [n, 'shortest +' + n])}/>
             </div>
             {openSpan === 'ps' && <>
               <div className="dsec-hd"><h3 className="chk-l">From EO<Help k="psAfter" name="From EO"/></h3>
                 <Switch on={psAfter > 0} onChange={v=>setPsAfter(v ? 7 : 0)} label="From EO"/></div>
-              <div className={psAfter > 0 ? '' : 'dis'}>
+              <div className={psAfter > 0 ? '' : 'dis'} inert={!(psAfter > 0) ? '' : undefined}>
                 <Slider label="Moves after the EO" value={psAfter || 7} max={9} min={1} color="var(--dr)" plus onChange={setPsAfter}/>
               </div></>}
-          </div>
-        </div>
-      </div>)}
+      </Dialog>)}
 
       {openEF && (
-      <div className="modal-bg" onClick={()=>setOpenEF(false)}>
-        <div className="modal" onClick={e=>e.stopPropagation()}>
-          <div className="modal-hd">
-            <span>EO-free triggers</span>
-            <button type="button" className="ghost" onClick={()=>setEfTTRaw(EFT.map(()=>true))}>All</button>
+      <Dialog onClose={()=>setOpenEF(false)} title={<>EO-free triggers</>} many
+        actions={<><button type="button" className="ghost" onClick={()=>setEfTTRaw(EFT.map(()=>true))}>All</button>
             <button type="button" className="ghost" onClick={()=>{ setEfTTRaw(EFT_DEF()); ctlEf.reset(); }}>Default</button>
             <button type="button" className="ghost" onClick={()=>setEfTTRaw(EFT.map(()=>false))}>None</button>
             <button type="button" className="ghost" onClick={()=>{
@@ -2663,63 +2600,39 @@ export default function DRFinderPlus(){
                 ? x.t+'\t'+efF(EF[x.ri].rzp)+'\t'+EF[x.ri].fb+' / '+EF[x.ri].rl : null)
                 .filter(Boolean).join('\n');
               try{ copyText(txt); }catch(e){}
-            }}>Copy</button>
-            <button type="button" className="mclose" aria-label="Close" onClick={()=>setOpenEF(false)}>&times;</button>
-          </div>
-          <div className="modal-body">
+            }}>Copy</button></>}>
             <DrmHd ctl={ctlEf}/>
             <GroupRows trg={efTT} set={setEfTTRaw} lim={ctlEf.lim} wide oneDrm
                        items={EFT.map(x => ({ label: x.t, drm: efF(EF[x.ri].rzp), n: nMoves(x.t) }))}/>
-          </div>
-        </div>
-      </div>)}
+      </Dialog>)}
 
       {openWaT && (
-      <div className="modal-bg" onClick={()=>setOpenWaT(false)}>
-        <div className="modal" onClick={e=>e.stopPropagation()}>
-          <div className="modal-hd">
-            <span>wrong-axis triggers</span>
-            <button type="button" className="ghost" onClick={()=>setWaTrg(WAG.map(()=>true))}>All</button>
+      <Dialog onClose={()=>setOpenWaT(false)} title={<>wrong-axis triggers</>} many
+        actions={<><button type="button" className="ghost" onClick={()=>setWaTrg(WAG.map(()=>true))}>All</button>
             <button type="button" className="ghost" onClick={()=>setWaTrg(WAG.map(()=>false))}>None</button>
             <button type="button" className="ghost" onClick={()=>{ setWaTrg(WAG.map(()=>true)); ctlWa.reset(); }}>Default</button>
             <button type="button" className="ghost" onClick={()=>{
               const txt = WAG.map((g,i)=> waTrg[i] ? g.t+'\t'+g.rzp : null).filter(Boolean).join('\n');
               try{ copyText(txt); setCopied(true);
                    setTimeout(()=>setCopied(false),1200); }catch(e){}
-            }}>{copied ? 'Copied' : 'Copy'}</button>
-            <button type="button" className="mclose" aria-label="Close" onClick={()=>setOpenWaT(false)}>&times;</button>
-          </div>
-          <div className="modal-body">
+            }}>{copied ? 'Copied' : 'Copy'}</button></>}>
             <DrmHd ctl={ctlWa}/>
             <GroupRows trg={waTrg} set={setWaTrg} lim={ctlWa.lim}
                        items={WAG.map(g => ({ label: g.t, drm: g.rzp.replace(/^DR-/, '').split(' ')[0], n: nMoves(g.t), k: g.rzp.replace(/^DR-/, '') }))}/>
-          </div>
-        </div>
-      </div>)}
+      </Dialog>)}
 
       {nD && (
-      <div className="modal-bg" onClick={()=>setOpenNiss(null)}>
-        <div className="modal" onClick={e=>e.stopPropagation()}>
-          <div className="modal-hd">
-            <span>{nmT(nD.name)}</span>
-            <button type="button" className="ghost" onClick={()=>{ const r = nD.r; r.setBefore(RZP_DEF.before); r.setBy(RZP_DEF.by);
-              r.setByLen(RZP_DEF.byLen); r.setByN(RZP_DEF.byN); r.setNiss(RZP_DEF.niss); }}>Default</button>
-            <button type="button" className="mclose" aria-label="Close" onClick={()=>setOpenNiss(null)}>&times;</button>
-          </div>
-          <div className="modal-body">
+      <Dialog onClose={()=>setOpenNiss(null)} title={<>{nmT(nD.name)}</>}
+        actions={<><button type="button" className="ghost" onClick={()=>{ const r = nD.r; r.setBefore(RZP_DEF.before); r.setBy(RZP_DEF.by);
+              r.setByLen(RZP_DEF.byLen); r.setByN(RZP_DEF.byN); r.setNiss(RZP_DEF.niss); }}>Default</button></>}>
             <NissBox before={nD.r.before} setBefore={nD.r.setBefore} by={nD.r.by} setBy={nD.r.setBy} len={nD.r.byLen} setLen={nD.r.setByLen}
                      n={nD.r.byN} setN={nD.r.setByN} during={nD.r.niss} setDuring={nD.r.setNiss}
                      cnt={nD.r.by === 'count' ? cntOf(nD.o) : null}/>
-          </div>
-        </div>
-      </div>)}
+      </Dialog>)}
 
       {openTrg && (
-      <div className="modal-bg" onClick={()=>setOpenTrg(false)}>
-        <div className="modal" onClick={e=>e.stopPropagation()}>
-          <div className="modal-hd">
-            <span>{tD.name}</span>
-            <button type="button" className="ghost" onClick={()=>tD.set(TRG.map(()=>true))}>All</button>
+      <Dialog onClose={()=>setOpenTrg(false)} title={<>{tD.name}</>} many
+        actions={<><button type="button" className="ghost" onClick={()=>tD.set(TRG.map(()=>true))}>All</button>
             <button type="button" className="ghost" onClick={()=>tD.set(TRG.map(()=>false))}>None</button>
             <button type="button" className="ghost" onClick={()=>{ tD.set(TRG_DEF()); tD.ctl.reset(); }}>Default</button>
             <button type="button" className="ghost" onClick={()=>{
@@ -2727,15 +2640,11 @@ export default function DRFinderPlus(){
                 .filter(Boolean).join('\n');
               try{ copyText(txt); setCopied(true);
                    setTimeout(()=>setCopied(false),1200); }catch(e){}
-            }}>{copied ? 'Copied' : 'Copy'}</button>
-            <button type="button" className="mclose" aria-label="Close" onClick={()=>setOpenTrg(false)}>&times;</button>
-          </div>
-          <div className="modal-body">
+            }}>{copied ? 'Copied' : 'Copy'}</button></>}>
             <DrmHd ctl={tD.ctl}/>
             <TrgRows trg={tD.trg} set={tD.set} dis={tD.ps ? (i => !PS_CLS.includes(TRGDRM[i])) : null} lim={tD.ctl.lim}/>
-          </div>
-        </div>
-      </div>)}
+      </Dialog>)}
+      <div id="drfp-say" className="sr" role="status"/>
     </div>
   );
 }

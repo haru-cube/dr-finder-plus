@@ -1,5 +1,62 @@
 // DR finder Plus — settings, names, notes and the small controls the page is built from
-import { useState, useEffect, useLayoutEffect, useRef, useMemo, Fragment } from "react";
+import { useState, useEffect, useLayoutEffect, useRef, useMemo, useId, Fragment } from "react";
+// A short message for screen readers (the page keeps one polite live region for them)
+let sayT = 0;
+export function say(t){
+  const el = typeof document !== 'undefined' && document.getElementById('drfp-say');
+  if(!el) return;
+  el.textContent = ''; clearTimeout(sayT); sayT = setTimeout(() => { el.textContent = t; }, 60);
+}
+// A dialog over the page.  While it is open the page behind is inert, the focus is inside it,
+// Escape and a press outside close it, and closing puts the focus back where it was.
+// page: which of its pages shows (a new page starts at the top); many: its buttons get a line
+// of their own on a phone; ask: a small question box.
+export function Dialog({ title, actions, onClose, children, cls, page, many, ask }){
+  const box = useRef(null), down = useRef(false), closeR = useRef(onClose), id = useId();
+  closeR.current = onClose;
+  const enter = () => { const b = box.current; if(b) (b.querySelector('[data-first]') || b).focus({ preventScroll: true }); };
+  useLayoutEffect(() => {
+    const from = document.activeElement, shell = document.querySelector('.shell');
+    if(shell) shell.setAttribute('inert', '');
+    enter();
+    return () => { if(shell) shell.removeAttribute('inert');
+      if(from && from.isConnected && from !== document.body) from.focus({ preventScroll: true }); };
+  }, []);
+  const first = useRef(true);
+  useLayoutEffect(() => { if(first.current){ first.current = false; return; } enter(); }, [page]);
+  useEffect(() => {
+    const k = e => { if(e.key === 'Escape' && !e.isComposing && !e.defaultPrevented){ e.preventDefault(); closeR.current(); } };
+    document.addEventListener('keydown', k); return () => document.removeEventListener('keydown', k); }, []);
+  return (
+    <div className={'modal-bg' + (ask ? ' mid' : '')}
+         onPointerDown={e => { down.current = e.target === e.currentTarget; }}
+         onClick={e => { if(down.current && e.target === e.currentTarget) onClose(); }}>
+      <div className={ask ? 'ask' : 'modal'} ref={box} tabIndex={-1} role={ask ? 'alertdialog' : 'dialog'} aria-modal="true" aria-labelledby={id}>
+        {ask ? <><h2 id={id}>{title}</h2>{children}</> : <>
+        <div className={'modal-hd' + (many ? ' many' : '')}>
+          <h2 id={id}>{title}</h2>
+          {actions && <span className="modal-ac">{actions}</span>}
+          <button type="button" className="mclose" aria-label="Close" onClick={onClose}>
+            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg></button>
+        </div>
+        <div className={'modal-body' + (cls ? ' ' + cls : '')} key={page || ''}>{children}</div></>}
+      </div>
+    </div>);
+}
+// The small chevron of a row that opens something
+export const Chev = ({ open }) => (
+  <span className={'chev' + (open ? ' dn' : '')} aria-hidden="true">
+    <svg viewBox="0 0 16 16" width="12" height="12"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>
+  </span>);
+// Arrow keys, Home and End in a group of choices or tabs: move to that one and take it
+export function roveKey(e){
+  const bs = [...e.currentTarget.querySelectorAll('[role=radio],[role=tab]')], n = bs.length, i = bs.indexOf(document.activeElement);
+  if(i < 0 || e.altKey || e.ctrlKey || e.metaKey) return;
+  const d = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key];
+  const j = d ? (i + d + n) % n : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : -1;
+  if(j < 0) return;
+  e.preventDefault(); bs[j].focus(); bs[j].click();
+}
 // ---- small controls, kept outside the main component so React keeps them mounted ----
 export const STAGE_C = { eo:'var(--eo)', rzp:'var(--rzp)', dr:'var(--dr)', htr:'var(--htr)', fin:'var(--fin)' };
 // which stage a solution line belongs to, from its label
@@ -24,7 +81,7 @@ export function stageOf(lab){
 export function DrmHd({ ctl }){
   return (
     <div className="dsec-hd drm-hd"><span className="chk-l"><span>RZP limit</span><Help k="rzpDrm" name="RZP limit"/></span>
-      <Seg small value={ctl.d.same ? 'same' : 'drm'} onChange={v => ctl.mode(v === 'same')}
+      <Seg label="RZP limit" small value={ctl.d.same ? 'same' : 'drm'} onChange={v => ctl.mode(v === 'same')}
            options={[['same', 'Same for all'], ['drm', 'Per DRM']]}/></div>);
 }
 // A list that folds open under its row: it slides open and shut (its height eases from 0)
@@ -45,7 +102,7 @@ export function LazyFold({ open, children }){
 }
 // oneDrm: one row per DRM whatever the triggers' lengths, under the shortest one's length
 // (the EO-free triggers); otherwise one row per length and DRM (the DR triggers)
-export function GroupRows({ items, trg, set, dis, lim, wide, oneDrm }){
+export function GroupRows({ items, trg, set, dis, lim, wide, oneDrm, sub }){   // sub: under a heading of its own
   const [open, setOpen] = useState({});
   const rows = [], at = {};
   items.forEach((it, i) => { const k = oneDrm ? it.drm : it.n + ':' + it.drm;
@@ -56,32 +113,32 @@ export function GroupRows({ items, trg, set, dis, lim, wide, oneDrm }){
   const num = d => (d.match(/\d+/g) || [0, 0]).map(Number);
   const cmpN = (a, b) => { for(let i = 0; i < Math.max(a.length, b.length); i++){ const x = (a[i] || 0) - (b[i] || 0); if(x) return x; } return 0; };
   rows.sort((u, v) => u.n - v.n || cmpN(num(u.drm), num(v.drm)));
-  const ns = [...new Set(rows.map(r => r.n))];
+  const ns = [...new Set(rows.map(r => r.n))], H = sub ? 'h4' : 'h3';
   return (
     <div className={'trows' + (wide ? ' wide' : '')}>
       {ns.map(n => (
         <div key={n}>
-          <h4>{n} move{n > 1 ? 's' : ''}</h4>
+          <H className="gh">{n} move{n > 1 ? 's' : ''}</H>
           {rows.filter(r => r.n === n).map(r => {
             const k = n + ':' + r.drm, ok = r.idx.filter(i => !dis || !dis(i));
             const on = ok.filter(i => trg[i]).length;
             return (
-              <div key={k} className={ok.length ? '' : 'dis'}>
+              <div key={k} className={ok.length ? '' : 'dis'} inert={!(ok.length) ? '' : undefined}>
                 <div className={(lim ? 'trg-row' : 'opener-sw') + (on ? '' : ' off')}>
                   <button type="button" className="opener" aria-expanded={!!open[k]}
                           onClick={() => setOpen(o => ({ ...o, [k]: !o[k] }))}>
                     <span className="mv">{drmT(r.drm)}</span>
                     <span className="cnt">{on}/{ok.length}</span>
-                    <span className={'chev' + (open[k] ? ' dn' : '')}>{'\u203a'}</span>
+                    <Chev open={open[k]}/>
                   </button>
                   <Switch on={ok.length > 0 && on === ok.length} label={n + ' moves ' + drmT(r.drm)}
                           onChange={v => { const a = [...trg]; for(const i of ok) a[i] = v; set(a); }}/>
                   {/* the RZP limit of this DRM: the stage's, or one of its own (shared by its rows) */}
                   {lim && ok.length > 0 && (() => { const own = lim.own(r.drm), v = lim.get(r.drm);
                     return <>
-                      <Seg small value={own ? 'drm' : 'same'} onChange={x => lim.setOwn(r.drm, x === 'drm')}
+                      <Seg label={'RZP limit, ' + drmT(r.drm)} small value={own ? 'drm' : 'same'} onChange={x => lim.setOwn(r.drm, x === 'drm')}
                            options={[['same', 'Same as RZP'], ['drm', 'By DRM']]}/>
-                      <span className={'tl-sl' + (own ? '' : ' same')} style={{ '--c': 'var(--rzp)' }}>
+                      <span className={'tl-sl' + (own ? '' : ' same')} inert={own ? undefined : ''} style={{ '--c': 'var(--rzp)' }}>
                         <CellRange label={'RZP limit, ' + drmT(r.drm)} lo={v} hi={v} min={0} max={lim.max}
                                    onChange={x => lim.set(r.drm, x)}/>
                         <span className="sub-v">{lim.plus ? '+' + v : v}</span>
@@ -103,11 +160,11 @@ export function GroupRows({ items, trg, set, dis, lim, wide, oneDrm }){
     </div>);
 }
 // the DR trigger table (the engine's 181 triggers)
-export function TrgRows({ trg, set, dis, lim }){
+export function TrgRows({ trg, set, dis, lim, sub }){
   const A = typeof window !== 'undefined' ? window.__DRCORE : null;
   if(!A || !A.TRIGGER_ROWS) return null;
   const items = A.TRIGGER_LABEL.map((l, i) => ({ label: l, drm: A.TRIGGER_DRM[i], n: A.TRIGGER_N[i] }));
-  return <GroupRows items={items} trg={trg} set={set} dis={dis} lim={lim}/>;
+  return <GroupRows items={items} trg={trg} set={set} dis={dis} lim={lim} sub={sub}/>;
 }
 export const nMoves = t => t.trim().split(/\s+/).length;
 // a number box that can be cleared while typing; a whole number is handed on as it is typed
@@ -162,7 +219,7 @@ export function Check({ on, onChange, children, aria, help }){
 export const HELP = {
   eo: ['EO of the edges on one axis. Max moves is the EO step; pseudo DR and DR-0cXe use the same one unless their "Same as DR" is off.'],
   nissEO: ['Allow the EO to use both sides (normal and inverse).'],
-  askRe: ["After a change of settings that the results do not cover (a deeper limit, or a family not searched yet), a box asks whether to search those parts again. Off: nothing is asked and nothing is searched; the results stay as they are, marked \"Settings changed since the search.\""],
+  askRe: ["After a change of settings that the results do not cover (a deeper limit, or a family not searched yet), a box asks whether to search those parts again. Off: nothing is asked and nothing is searched; the results stay as they are, marked \"Old settings\""],
   limPlus: ["Raises the top of every step's move limit by one (not Finish). Searches with the higher limits can take much longer. When it is turned off, the limits above the old tops come back down."],
   armPct: ["Looks at the ARM and the number of pairs, and switches only when the chance of a DR in 6 moves or fewer after the switch is at least this much. You can also make your own rule by choosing ARM + pairs yourself (custom)."],
   rzpBy: ["Decides NISS before step by the EO. By EO length: only after an EO of at most this many moves. By EO count: only while the scramble has fewer EOs than this within the EO settings (max moves, NISS EO, F B option; for Shiftable EO and EO-0s8d, those steps instead). 'Now' is the count for the scramble in the box."],
@@ -172,6 +229,7 @@ export const HELP = {
   sameEoAr: ["On: the AR route uses the EO branch's (EDH) EO settings - max moves, NISS EO, FB-type EO - and changing them here changes EDH too. Off: the AR route has its own."],
   arNiss: ["EO -> AR -> DR. The AR (also called JZP) is a state from which the DR is reached with quarter turns on the third axis (R and L for EO on FB and DR on UD) and half turns only. The AR step ends at the last quarter turn on the DR axis; the DR step after it uses one side. Before step: the AR may open on the side the EO did not end on. During step: the AR may use both sides."],
   armSw: ["A switch (the RZP finished on one side, the trigger and the DR on the other) is kept only when the state after the switch meets the ARM + pairs rule of its class (blog.uesyuu.com). Applies to the EO branch."],
+  armTbl: ["AR-XcYe after the switch: X corners whose DR-colour sticker faces the third axis, Y DR-slice edges in the third axis's slice. %: the chance of a DR in 6 moves or fewer. Always / Never: that class switches always / never; the rule is kept for the others. Custom: drag an ARM to the fewest pairs it switches at, or press it and use its arrows."],
   zcTrig: ["Prefer DR steps that end in a DR-0cXe trigger (any face, any direction), even when a solution without one is shorter.", "0c2e: R U2 F2 U2 R, R D2 F2 D2 R, R U2 B2 D2 L, R D2 B2 U2 L (and R F2 U2 F2 R ...)\n0c4e: R U2 D2 L, R F2 B2 L\n0c8e: R U2 D2 F2 B2 R, R F2 B2 U2 D2 R"],
   eoDet: ["FB-type EO: set a separate move limit for EOs that end with opposite quarter turns (F B and the like)."],
   qtLim: ['The most quarter turns a finish after the DR may use, by HTR subset: the least the subset needs, that +2, or any. Shared by every DR type.'],
@@ -186,7 +244,7 @@ export const HELP = {
   eom: ['The moves until the EOM, an EO-XsYd that one of the selected EO-free triggers can finish.'],
   dr: ['Max moves of the DR, counted on the whole solution. Details: Step limit and From one RZP. HTR subsets: move and QT limits by subset. DR-breaking: finishes that leave the DR.'],
   fin: ['Max moves: the longest whole solution shown in Best solutions, shared by every DR family. Details > QT limits: the quarter turns allowed in the finish, per HTR subset (min qt = the fewest that subset can have).'],
-  sub: ["Set the move limit to keep for each HTR subset."],
+  sub: ["Set the move limit to keep for each HTR subset. Open a subset for a limit per bad-edge count."],
   brk: ["Search for finishes after the DR that break the DR."],
   span: ["Among the DR variations found from the same RZP, keep only those up to the shortest DR from it + n moves. At +1, a +2 variation is not kept.",
          'shortest +1: from an RZP with a 9-move DR, an 11-move DR is not used'],
@@ -235,7 +293,7 @@ export const HELP = {
 export const HELP_JA = {
   eo: 'ある1つの軸についてのエッジの向き。Max moves は EO の段階の手数です。pseudo DR と DR-0cXe も、「Same as DR」をオフにしない限り同じ設定を使います。',
   nissEO: 'EO で両側（normal と inverse）の手を使ってよいことにします。',
-  askRe: "設定を変えて、いまの結果がその設定の分を含まなくなったとき（手数を深くした、まだ探していないファミリーを ON にした など）、その部分をもう一度探すかを聞きます。OFF にすると聞かず、探し直しもしません。結果はそのまま残り、「Settings changed since the search.」と出ます。",
+  askRe: "設定を変えて、いまの結果がその設定の分を含まなくなったとき（手数を深くした、まだ探していないファミリーを ON にした など）、その部分をもう一度探すかを聞きます。OFF にすると聞かず、探し直しもしません。結果はそのまま残り、「Old settings」と出ます。",
   limPlus: "Finish 以外のすべての step で、手数の上限を1つ上げます。上限を上げた探索はかなり遅くなることがあります。OFF に戻すと、元の上限を超えた値は上限まで下がります。",
   armPct: "ARMとpair数を調べ、スイッチした後に6手以内で DR になる確率が、この値以上のときだけスイッチします。ARM+pairを自分で選んで基準を作ることもできます（custom）。",
   rzpBy: "NISS before step を EO で決めます。EO length：EO がこの手数以下のときだけ使います。EO count：EO の設定（手数・NISS EO・F B）の範囲にある EO がこの数より少ないときだけ使います（Shiftable EO・EO-0s8d はそれぞれの数）。Now は入力中のスクランブルでの数です。",
@@ -245,6 +303,7 @@ export const HELP_JA = {
   sameEoAr: "ON のとき、AR の EO は EO の枝（EDH）と同じ設定（手数、NISS EO、FB型 EO）を使い、ここで変えると EDH も変わります。OFF にすると AR だけの設定になります。",
   arNiss: "EO → AR → DR です。AR（JZP とも呼びます）は、第3の軸（FB 軸の EO・UD 軸の DR なら R と L）の1/4回転と半回転だけで DR にできる状態です。AR の段階は DR 軸の最後の1/4回転までで、その後の DR の段階は片側だけです。before step: EO が終わった側と反対の側で AR を始めてもよい。during step: AR の途中で両側を使ってもよい。",
   armSw: "スイッチ（RZP を片側で終え、トリガーと DR を反対側で行う読み）は、スイッチ後の状態がそのクラスの ARM + pairs の基準を満たすときだけ残します（blog.uesyuu.com）。EO の枝に効きます。",
+  armTbl: "スイッチ後の AR-XcYe：X は DR の色が第3の軸を向いているコーナーの数、Y は第3の軸のスライスにある DR スライスのエッジの数です。% は6手以内で DR になる確率です。Always / Never にしたクラスは、規則に関係なくいつもスイッチする / しません。custom では、ARM をスイッチを始めるペア数の行へドラッグするか、押してから矢印で動かします。",
   zcTrig: "DR-0cXe のトリガー（どの面・どの向きでも。R U2 D2 L と R F2 B2 L のように、中の半回転は DR 軸でも第3軸でもよい）で終わる DR の解を、トリガーのない解より短くなくても優先します。",
   eoDet: "FB型の EO: 対面のQT（F Bなど）で終わるEOの手数の上限を別に設定できます。",
   qtLim: 'DR の後のフィニッシュで使える QT の上限を HTR subset ごとに決めます。その subset の最少、最少 +2、制限なしから選びます。DR の種類すべてで共通です。',
@@ -308,10 +367,19 @@ export let LIM_PLUS = 0;
 // The note opens on a click and closes on a second click, a click anywhere else, scrolling
 // or Escape.  It has fixed coordinates, so a dialog's scrolling box does not clip it.
 export function Help({ k, name, vars }){   // vars: words put in for {name} in the note
-  const [tip, setTip] = useState(null), btn = useRef(null);
+  const [tip, setTip] = useState(null), btn = useRef(null), box = useRef(null);
   const h = HELP[k];
-  const show = () => { const r = btn.current.getBoundingClientRect(), below = r.top < 190;
-    setTip({ x: Math.max(8, Math.min(r.left - 12, window.innerWidth - 340)), y: below ? r.bottom + 8 : r.top - 8, below }); };
+  const show = () => setTip({ x: 0, y: 0, vis: false });
+  // placed above the (?) when there is room, else below, and kept inside the window.  The page
+  // and the dialogs are scaled (Object size), so the coordinates are taken back to their scale.
+  useLayoutEffect(() => { if(!tip || tip.vis || !box.current) return;
+    const r = btn.current.getBoundingClientRect(), t = box.current.getBoundingClientRect();
+    const host = btn.current.closest('.shell, .modal-bg'), z = host ? parseFloat(getComputedStyle(host).zoom) || 1 : 1;
+    const W = window.innerWidth, H = window.innerHeight, g = 8;
+    const x = Math.max(g, Math.min(r.left - 12, W - t.width - g));
+    let y = r.top - g - t.height; if(y < g) y = r.bottom + g;
+    y = Math.max(g, Math.min(y, H - t.height - g));
+    setTip({ x: x / z, y: y / z, vis: true }); }, [tip]);
   useEffect(() => { if(!tip) return;
     const off = () => setTip(null);
     const down = e => { if(!btn.current || !btn.current.contains(e.target)) setTip(null); };
@@ -320,18 +388,18 @@ export function Help({ k, name, vars }){   // vars: words put in for {name} in t
     document.addEventListener('pointerdown', down, true); document.addEventListener('keydown', key, true);
     return () => { window.removeEventListener('scroll', off, true); window.removeEventListener('resize', off);
       document.removeEventListener('pointerdown', down, true); document.removeEventListener('keydown', key, true); }; }, [tip]);
-  const id = 'tip-' + k;
   if(!h || !HELP_CFG.on) return null;
-  let txt = HELP_CFG.lang === 'ja' && HELP_JA[k] ? HELP_JA[k] : h[0];
+  const ja = HELP_CFG.lang === 'ja' && !!HELP_JA[k];
+  let txt = ja ? HELP_JA[k] : h[0];
   if(vars) for(const [a, b] of Object.entries(vars)) txt = txt.split('{' + a + '}').join(b);
   return (<>
-    <button type="button" ref={btn} className={'qm' + (tip ? ' on' : '')} aria-label={'About ' + (name || k)}
-            aria-describedby={tip ? id : undefined} aria-expanded={!!tip}
-            onClick={e=>{ e.stopPropagation(); e.preventDefault(); if(tip) setTip(null); else show(); }}>?</button>
-    {tip && (
-      <div id={id} role="tooltip" className={'tip' + (tip.below ? ' below' : '')} style={{ left: tip.x, top: tip.y }}>
-        <p>{nmT(txt)}</p>{h[1] && <div className="tip-eg">{nmT(h[1])}</div>}
-      </div>)}
+    <button type="button" ref={btn} className={'qm' + (tip ? ' on' : '')} aria-label={'About ' + (name || k)} aria-expanded={!!tip}
+            onClick={e=>{ e.stopPropagation(); e.preventDefault(); if(tip) setTip(null); else show(); }}><span aria-hidden="true">?</span></button>
+    {/* a live region, so a screen reader reads the note as it opens */}
+    <span role="status" className="tip-w">{tip && (
+      <span ref={box} className="tip" style={{ left: tip.x, top: tip.y, visibility: tip.vis ? undefined : 'hidden' }}>
+        <span className="tip-p" lang={ja ? 'ja' : undefined}>{nmT(txt)}</span>{h[1] && <span className="tip-eg">{nmT(h[1])}</span>}
+      </span>)}</span>
   </>);
 }
 export const BRK_OPTS = [['h1', 'HTR-1s'], ['h2', 'HTR-2s'], ['ax', '4a1,4e']];
@@ -339,20 +407,26 @@ export function BrkOpts({ t, setT, off }){   // off: dimmed, but the notes still
   return BRK_OPTS.map(([k, name]) => (
     <div className="chk" key={k}>
       <span className="chk-l"><span className={off ? 'dim-t' : ''}>{name}</span><Help k={k} name={name}/></span>
-      <span className={off ? 'dis' : ''}><Switch on={t[k]} onChange={v=>setT(o=>({ ...o, [k]: v }))} label={name}/></span>
+      <span className={off ? 'dis' : ''} inert={(off) ? '' : undefined}><Switch on={t[k]} onChange={v=>setT(o=>({ ...o, [k]: v }))} label={name}/></span>
     </div>));
 }
-export function Seg({ value, options, onChange, small, inline, raw }){   // raw: labels as given (no renaming)
+// One choice of a few.  label: its name for screen readers.  tabs: the choices are tabs that
+// switch a panel (its id: tabs + '-p', named by the tab tabs + '-t-' + key).  One stop for the
+// Tab key; the arrow keys go through the choices.
+export function Seg({ value, options, onChange, small, inline, raw, label, tabs }){   // raw: labels as given (no renaming)
+  const at = options.some(([k]) => k === value) ? value : options[0] && options[0][0];
   return (
-    <div className={'seg' + (small ? ' sm' : '') + (inline ? ' inline' : '')} role="radiogroup">
-      {options.map(([k, l]) => (
-        <button type="button" key={k} role="radio" aria-checked={value === k}
-                className={value === k ? 'on' : ''} onClick={() => onChange(k)}>{raw ? l : nmT(l)}</button>))}
+    <div className={'seg' + (small ? ' sm' : '') + (inline ? ' inline' : '')} role={tabs ? 'tablist' : 'radiogroup'} aria-label={label} onKeyDown={roveKey}>
+      {options.map(([k, l]) => { const on = value === k;
+        const p = tabs ? { role: 'tab', id: tabs + '-t-' + k, 'aria-selected': on, 'aria-controls': tabs + '-p' } : { role: 'radio', 'aria-checked': on };
+        return (
+        <button type="button" key={k} {...p} tabIndex={k === at ? 0 : -1} lang={k === 'ja' ? 'ja' : undefined}
+                className={on ? 'on' : ''} onClick={() => onChange(k)}>{raw ? l : nmT(l)}</button>); })}
     </div>
   );
 }
 export const CountSwitch = ({ step, onSet }) => (
-  <Seg small value={step ? 's' : 'w'} onChange={k => onSet(k === 's')}
+  <Seg label="Count" small value={step ? 's' : 'w'} onChange={k => onSet(k === 's')}
        options={[['w', 'total'], ['s', 'step']]}/>
 );
 // A foldable body that opens and closes smoothly (its height eases between 0 and its
@@ -433,11 +507,11 @@ export function NissBox({ before, setBefore, by, setBy, len, setLen, n, setN, du
   return (
     <div className="nis">
       <Check on={before} onChange={setBefore} help="rzpBefore">before</Check>
-      <div className={'nis-by' + (before ? '' : ' dis')}>
+      <div className={'nis-by' + (before ? '' : ' dis')} inert={!(before) ? '' : undefined}>
         <div className="prow"><span className="chk-l"><span>when</span><Help k="rzpBy" name="before, by the EO"/></span>
-          <Seg small value={by} onChange={setBy} options={[['all','always'],['len','EO length'],['count','EO count']]}/></div>
+          <Seg label="when" small value={by} onChange={setBy} options={[['all','always'],['len','EO length'],['count','EO count']]}/></div>
         {by === 'len' && <div className="prow"><span>EO at most</span>
-          <Seg small raw value={len} onChange={setLen} options={[0, 1, 2, 3, 4, 5].map(k => [k, String(k)])}/></div>}
+          <Seg label="EO at most" small raw value={len} onChange={setLen} options={[0, 1, 2, 3, 4, 5].map(k => [k, String(k)])}/></div>}
         {by === 'count' && <div className="prow"><span>Fewer EOs than</span>
           <span className="nis-n"><input type="number" className="pin" min={1} max={9999} value={n} aria-label="EO count limit"
                  onChange={e => { const v = Math.round(+e.target.value); if(e.target.value !== '' && v >= 1) setN(Math.min(9999, v)); }}/>
@@ -460,7 +534,7 @@ export function RzpStage({ r, eoTop, off, onTrg, onNiss, wMax = 7, sMax = 2 }){
   const byD = false, nOwn = drmOwnN(r.drm);
   return (
     <Stage k="rzp" name="RZP" off={off || !r.on} right={<Switch on={r.on} onChange={r.setOn} label="RZP"/>}>
-      <div className={'stack' + (r.on ? '' : ' dis')}>
+      <div className={'stack' + (r.on ? '' : ' dis')} inert={!(r.on) ? '' : undefined}>
         <CountSwitch step={r.step} onSet={toStep}/>
         <div className={byD ? 'drm-off' : ''}>
         {r.step
@@ -478,7 +552,7 @@ export function RzpStage({ r, eoTop, off, onTrg, onNiss, wMax = 7, sMax = 2 }){
 // they share: "start from one of these, then go on below".
 export function Branch({ name, path, tag, on, setOn, sum, open, onOpen, children, help }){
   return (
-    <div className={'br' + (on ? '' : ' off')}>
+    <div className={'br' + (on ? '' : ' off')} role="group" aria-label={nmT(path || name) + ' route'}>
       <div className={'br-hd' + (help ? ' hq' : '')}>
         <button type="button" className="br-tg" onClick={onOpen} aria-expanded={open}>
           <Car open={open}/>
@@ -494,11 +568,29 @@ export function Branch({ name, path, tag, on, setOn, sum, open, onOpen, children
     </div>
   );
 }
+// The pointer on a row of cells.  A mouse or pen sets it at once and drags; a finger sets it
+// with a tap or a sideways drag, so scrolling the page over a row does not change it.
+function useCellDrag(at, set){
+  const d = useRef(null);
+  const take = e => { try{ e.currentTarget.setPointerCapture(e.pointerId); }catch(_){} d.current.live = true; set(at(e)); };
+  return {
+    onPointerDown: e => { if(e.button) return; d.current = { x: e.clientX, y: e.clientY, live: false }; if(e.pointerType !== 'touch') take(e); },
+    onPointerMove: e => { const s = d.current; if(!s) return; if(s.live){ set(at(e)); return; }
+      const dx = Math.abs(e.clientX - s.x), dy = Math.abs(e.clientY - s.y); if(dx > 6 && dx > dy) take(e); },
+    onPointerUp: e => { const s = d.current; d.current = null; if(s && !s.live) set(at(e)); },
+    onPointerCancel: () => { d.current = null; } };
+}
+// arrow keys step by one, Home and End go to the ends (lo, hi: the values a step starts from)
+const cellKey = (e, lo, hi, min, max, set) => {
+  const d = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[e.key];
+  const v = d ? Math.max(min, Math.min(max, (d < 0 ? lo : hi) + d)) : e.key === 'Home' ? min : e.key === 'End' ? max : null;
+  if(v != null){ e.preventDefault(); set(v); } };
+const mvs = v => v === 1 || v === '1' ? ' move' : ' moves';
 // A move limit as a row of cells, one per move: click or drag to set it, arrow keys step it.
 // The narrow cell at the left is 0.
 export function Slider({ label, value, max: max0, onChange, color, plus, min = 0, show, fixed, cap }){   // cap: a caption shown at the left
   const max = max0 + (fixed ? 0 : LIM_PLUS);
-  const ref = useRef(null), drag = useRef(false);
+  const ref = useRef(null);
   // the top went down (the +1 setting turned off): bring the value down with it
   useEffect(() => { if(value > max) onChange(max); }, [max]);
   const at = e => {
@@ -508,26 +600,21 @@ export function Slider({ label, value, max: max0, onChange, color, plus, min = 0
     return Math.max(1, Math.min(max, Math.ceil((x - z) / Math.max(1, r.width - z) * max)));
   };
   const set = v => { v = Math.max(min, v); if(v !== value) onChange(v); };
+  const drag = useCellDrag(at, set);
   const cells = [];
   for(let k = 1; k <= max; k++)
     cells.push(<span key={k} className={'c' + (k <= value ? ' f' : '') + (k % 5 === 0 && k < max ? ' k5' : '')}/>);
+  // only the number shows (+1 where it counts from the step before); screen readers get "4 moves"
+  const t = show ? show(value) : null;
   return (
     <div style={{ '--c': color }}>
-      <div className="mtr-hd">{cap && <span className="mtr-cap">{cap}</span>}<span className="mtr-v">{(() => { const t = show ? show(value) : plus ? '+' + value : value; return t === '\u221e' ? <span style={{ fontSize: '1.6em', lineHeight: 0, verticalAlign: '-0.08em' }}>{t}</span> : t; })()}</span></div>
+      <div className="mtr-hd" aria-hidden="true">{cap && <span className="mtr-cap">{cap}</span>}
+        {t != null ? <span className="mtr-v">{t}</span>
+          : <span className="mtr-v">{plus ? '+' + value : value}</span>}</div>
       <div ref={ref} className="mtr" role="slider" tabIndex={0} aria-label={label}
            aria-valuemin={min} aria-valuemax={max} aria-valuenow={value}
-           aria-valuetext={show ? String(show(value)) : undefined}
-           onPointerDown={e => { drag.current = true; try{ e.currentTarget.setPointerCapture(e.pointerId); }catch(_){}
-                                 set(at(e)); }}
-           onPointerMove={e => { if(drag.current) set(at(e)); }}
-           onPointerUp={() => { drag.current = false; }}
-           onPointerCancel={() => { drag.current = false; }}
-           onKeyDown={e => {
-             const d = { ArrowLeft:-1, ArrowDown:-1, ArrowRight:1, ArrowUp:1 }[e.key];
-             if(d){ e.preventDefault(); set(Math.max(0, Math.min(max, value + d))); }
-             else if(e.key === 'Home'){ e.preventDefault(); set(0); }
-             else if(e.key === 'End'){ e.preventDefault(); set(max); }
-           }}>
+           aria-valuetext={t != null ? String(t) : (plus ? '+' : '') + value + mvs(value)}
+           {...drag} onKeyDown={e => cellKey(e, value, value, min, max, set)}>
         {min === 0 && <span className={'z' + (value === 0 ? ' f' : '')}/>}{cells}
       </div>
     </div>
@@ -536,7 +623,7 @@ export function Slider({ label, value, max: max0, onChange, color, plus, min = 0
 // A limit from min to max as a row of cells, one per move (HTR subset limits).  A row that
 // holds several values (lo < hi) fills up to lo and shades lo..hi; setting it sets them all.
 export function CellRange({ label, lo, hi, min, max, onChange }){
-  const ref = useRef(null), drag = useRef(false);
+  const ref = useRef(null);
   const fin = v => Number.isFinite(v) ? Math.max(min, Math.min(max, v)) : max;
   const a = fin(lo), b = fin(hi);
   // the cell under the pointer (a 0 is the thin cell at the left, as in the other sliders)
@@ -544,26 +631,19 @@ export function CellRange({ label, lo, hi, min, max, onChange }){
     for(let i = 0; i < ks.length; i++){ const r = ks[i].getBoundingClientRect(); if(e.clientX <= r.right + 1) return min + i; }
     return max; };
   const set = v => { if(!(v === a && v === b)) onChange(v); };
+  const drag = useCellDrag(at, set);
   const cells = [];
   for(let v = min; v <= max; v++)
     cells.push(<span key={v} className={(v === 0 ? 'z' : 'c') + (v <= a ? ' f' : v <= b ? ' h' : '')}/>);
   return (
     <div ref={ref} className="mtr crng" role="slider" tabIndex={0} aria-label={label}
-         aria-valuemin={min} aria-valuemax={max} aria-valuenow={b} aria-valuetext={a === b ? String(b) : a + '\u2013' + b}
-         onPointerDown={e => { drag.current = true; try{ e.currentTarget.setPointerCapture(e.pointerId); }catch(_){} set(at(e)); }}
-         onPointerMove={e => { if(drag.current) set(at(e)); }}
-         onPointerUp={() => { drag.current = false; }} onPointerCancel={() => { drag.current = false; }}
-         onKeyDown={e => {
-           const d = { ArrowLeft:-1, ArrowDown:-1, ArrowRight:1, ArrowUp:1 }[e.key];
-           if(d){ e.preventDefault(); set(Math.max(min, Math.min(max, (d < 0 ? a : b) + d))); }
-           else if(e.key === 'Home'){ e.preventDefault(); set(min); }
-           else if(e.key === 'End'){ e.preventDefault(); set(max); }
-         }}>{cells}</div>
+         aria-valuemin={min} aria-valuemax={max} aria-valuenow={b} aria-valuetext={(a === b ? b : a + '\u2013' + b) + mvs(b)}
+         {...drag} onKeyDown={e => cellKey(e, a, b, min, max, set)}>{cells}</div>
   );
 }
 export function Stage({ k, name, right, off, children, help }){
   return (
-    <div className={'stg' + (off ? ' off' : '')} style={{ '--c': STAGE_C[k] }}>
+    <div className={'stg' + (off ? ' off' : '')} style={{ '--c': STAGE_C[k] }} role="group" aria-label={nmT(name) + ' step'}>
       <div className="stg-hd"><span className="stg-dot"/><span className="stg-name">{nmT(name)}</span>
         {help && <span className="stg-q"><Help k={help} name={name}/></span>}{right}</div>
       <div className="stg-body">{children}</div>
@@ -574,14 +654,14 @@ export function Route({ title, flow, on, onToggle, open, onOpen, children }){
   return (
     <section className={'route' + (on ? '' : ' off')}>
       {/* always open, with no heading: the family tab above already names it */}
-      <div className="rail" aria-label={title}>{children}</div>
+      <div className="rail">{children}</div>
     </section>
   );
 }
 export function Opener({ label, count, onClick, sw }){
   const b = (
     <button type="button" className="opener" onClick={onClick}>
-      <span>{label}</span><span className="cnt">{count}</span><span className="chev">&rsaquo;</span>
+      <span>{label}</span><span className="cnt">{count}</span><Chev/>
     </button>
   );
   if(!sw) return b;
@@ -598,7 +678,7 @@ export const PREF_DEF = { ver: PREF_VER, meth: { edh: true, ar: true, wa: true, 
                    drWord:'space', drAx:false, rzpOwn:true, rzpComma:false, comma:true,
                    net:false, others:true, best2:false, solLine:true, frShow:false, faceCol:{ U:'white', D:'yellow', F:'green', B:'blue', R:'red', L:'orange' },
                    align:false, full:false, fullCount:true,
-                   theme:'dark', size:'m', zoom:1, layout:'auto', feMax:120, zcMax:120,
+                   theme:'dark', size:'m', btn:'m', zoom:1, layout:'auto', feMax:120, zcMax:120,
                    maxSolF:{ dr:0, xs:0, ps:0, zc:0 } };
 // The Settings pages (home: one button each) and the settings each page's Default resets
 export const PREF_PAGES = [['Names', 'Other names for DR-Xs, pseudo DR, Slice EO and misoriented Slice EO'],
@@ -611,7 +691,7 @@ export const PREF_KEYS = {
   Recon: ['mark', 'markSp', 'comma', 'lower', 'count', 'paren', 'cancelN', 'empty', 'rzpOwn', 'rzpComma', 'rzpLab', 'htrLine',
           'finLab', 'axEO', 'axWA', 'ax08', 'axSEO', 'axSH', 'axEOM', 'seoSlice', 'shAxW', 'seoXsYd', 'shLab', 'zeroF', 'efTrgName', 'drWord', 'drAx', 'drNoE', 'fixName', 'famSub',
           'famCF', 'xsStyle', 'scrLine', 'align', 'full', 'fullCount'],
-  Display: ['theme', 'size', 'zoom', 'layout', 'others', 'best2', 'solLine', 'frShow', 'helpOn', 'helpLang', 'net', 'faceCol'],
+  Display: ['theme', 'size', 'btn', 'zoom', 'layout', 'others', 'best2', 'solLine', 'frShow', 'helpOn', 'helpLang', 'net', 'faceCol'],
   Search: ['maxSolF', 'limPlus', 'askRe'],
   Methods: ['meth'] };
 // the ten methods (Settings, Methods): all in by default
@@ -673,7 +753,7 @@ export const GearIcon = ({ size = 20 }) => (
   </svg>
 );
 export const PSec = ({ title, children }) => (
-  <section className="psec"><h4>{title}</h4><div className="psec-b">{children}</div></section>
+  <section className="psec"><h3 className="ph">{title}</h3><div className="psec-b">{children}</div></section>
 );
 // A recon as written by the settings: one entry per stage line and the finish, with the
 // moves padded when the comments are lined up, then the whole solution if asked for.
@@ -950,8 +1030,12 @@ export function copyText(txt){
     try{ document.execCommand('copy'); }catch(e){}
     document.body.removeChild(ta);
   };
-  // the hidden box first: it works inside the click itself, where frames allow it
+  // the hidden box first: it works inside the click itself, where frames allow it (the focus
+  // goes back to the button after it)
+  const was = document.activeElement;
   viaBox();
+  if(was && was.focus) was.focus({ preventScroll: true });
+  say('Copied');
   try{ if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).catch(() => {}); }catch(e){}
 }
 // The six standard cube colours, and the cube net: U above F, then L F R B, then D below F
@@ -981,12 +1065,12 @@ export function CubeNet({ fl, col }){
 // side the card's finish is on, with its quarter turns; the card's own finish is marked.
 function AllFinish({ all, onCopy, copied }){
   const r = all.res;
-  if(r === 'busy') return <div className="allf-p"><p className="stat">Finding every finish…</p></div>;
+  if(r === 'busy') return <div className="allf-p"><p className="stat" role="status">Finding every finish…</p></div>;
   if(!r || !r.list.length) return <div className="allf-p"><p className="stat">No finish of {r ? r.L : '?'} moves from the {all.from || 'DR'}.</p></div>;
   const txt = x => all.inv ? '(' + invSeq(x.mv).join(' ') + ')' : x.mv.join(' ');
   return (
     <div className="allf-p">
-      <div className="allf-hd"><span>{r.list.length}{r.more ? '+' : ''} finish{r.list.length === 1 ? '' : 'es'} of {r.L} moves from the {all.from || 'DR'}, {r.best} moves in all{r.more ? ' (of the first 500 found)' : ''}</span>
+      <div className="allf-hd"><span>{r.list.length}{r.more ? '+' : ''} finish{r.list.length === 1 ? '' : 'es'}, {r.L} moves ({r.best}){r.more ? ', first 500' : ''}</span>
         <button type="button" className={'ghost' + (copied === 'allf' ? ' done' : '')}
                 onClick={() => onCopy('allf', r.list.map(txt).join('\n'))}>{copied === 'allf' ? 'Copied' : 'Copy'}</button></div>
       <ol className="allf-l">
@@ -1017,7 +1101,7 @@ export function SolCard({ q, onCopy, copied, pref, all, onAll }){
     const ro = new ResizeObserver(at); ro.observe(topRef.current); return () => ro.disconnect();
   }, [finAt, q, pref]);
   return (
-    <div className="sol" onCopy={plainCopy}>
+    <div className="sol" role="group" aria-label={q.total + ' move solution'} onCopy={plainCopy}>
       <div className="sol-top" ref={topRef}>
         <div className="rc">
           {parts.map((p, i) => (
