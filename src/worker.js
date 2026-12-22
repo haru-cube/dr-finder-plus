@@ -19,7 +19,9 @@ export function __drWorkerMain(){
 // prog(label, frac): a new status line (or null to keep it) and how far the job is (0..1)
 export function __drJob(A, op, a, prog){
   // build one family's pruning tables ahead of time (a one-move search does just that)
-  if(op === 'warm'){ A.run('', { goals:[a.g], max:{[a.g]:1}, niss:false }); return null; }
+  // (and the finish's own, for the families that are finished in the worker)
+  if(op === 'warm'){ A.run('', { goals:[a.g], max:{[a.g]:1}, niss:false });
+    if(a.g !== 'DR'){ A.warmFinish(); A.warmQt(); } return null; }
   const frac = (b, s) => f => prog(null, b + s * f);
   if(op === 'rowFin') return A.rowFinish(a.x, a.scr, a.g, a);
   if(op === 'allFin') return A.allFinish(a.scr, a.n, a.i, a.L, a.cap, a.kp, a.side);

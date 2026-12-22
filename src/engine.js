@@ -203,7 +203,21 @@ const H = (()=>{
 // corner slots 0=UFR 1=UFL 2=UBL 3=UBR 4=DFR 5=DFL 6=DBL 7=DBR
 
 const FACT=[1,1,2,6,24,120,720,5040,40320];
-function permIndex(p){           // Lehmer code rank of an 8-permutation
+// The rank adds up, over the slots, how many later slots hold a smaller piece.  For the
+// first four that is the piece less the smaller ones before it, for the last four it is
+// read off the four alone: so each half has a table by its four pieces.
+let RK_A=null, RK_B=null;
+function permIndex(p){
+  const a=p[0], b=p[1], c=p[2], d=p[3], e=p[4], f=p[5], g=p[6], h=p[7];
+  if((a|b|c|d|e|f|g|h)&~7) return permIndex0(p);
+  if(!RK_A){ RK_A=new Uint16Array(4096); RK_B=new Uint8Array(4096);
+    for(let i=0;i<4096;i++){ const q=[i&7,i>>3&7,i>>6&7,i>>9&7]; let u=0, v=0;
+      for(let x=0;x<4;x++){ let n=q[x], m=0; for(let y=0;y<x;y++) if(q[y]<q[x]) n--; for(let y=x+1;y<4;y++) if(q[y]<q[x]) m++;
+        u+=n*FACT[7-x]; v+=m*FACT[3-x]; }
+      RK_A[i]=u; RK_B[i]=v; } }
+  return RK_A[a|b<<3|c<<6|d<<9]+RK_B[e|f<<3|g<<6|h<<9];
+}
+function permIndex0(p){          // Lehmer code rank of an 8-permutation
   let r=0;
   for(let i=0;i<8;i++){ let c=0; for(let j=i+1;j<8;j++) if(p[j]<p[i]) c++; r+=c*FACT[7-i]; }
   return r;
@@ -276,6 +290,39 @@ function distTriple(p){
 return {permIndex,indexPerm,DOMINO_MOVES,HALF_MOVES,buildQT,tetradN,badPositions,distTriple};
 })();
 
+// the moves of one coordinate value side by side: index value * NM + move
+function flatMoves(t, size, mul = 1){
+  const n = t.length, o = new Int32Array(size * n);
+  for(let k = 0; k < n; k++){ const u = t[k]; for(let x = 0; x < size; x++) o[x * n + k] = u[x] * mul; }
+  return o;
+}
+// Multi-goal BFS on a pair of coordinates.  While the front is small it is pushed outward;
+// once it is a good part of what is left, each value not reached yet looks for a neighbour
+// on the front instead and stops at the first (the move set holds every inverse), which
+// saves most of the work of the last, largest levels.
+function bfsPair(sizeA, sizeB, tA, tB, seeds){
+  const N = sizeA * sizeB, tab = new Uint8Array(N).fill(255), K = tA.length;
+  const fA = flatMoves(tA, sizeA, sizeB), fB = flatMoves(tB, sizeB);
+  let fr = [];
+  for(const g of seeds) if(tab[g] === 255){ tab[g] = 0; fr.push(g); }
+  let seen = fr.length, d = 0;
+  for(; fr.length && fr.length * 6 < N - seen; d++){
+    const nx = [];
+    for(let i = 0; i < fr.length; i++){ const x = fr[i], A = (x / sizeB) | 0, a0 = A * K, b0 = (x - A * sizeB) * K;
+      for(let k = 0; k < K; k++){ const y = fA[a0 + k] + fB[b0 + k];
+        if(tab[y] === 255){ tab[y] = d + 1; nx.push(y); } } }
+    seen += nx.length; fr = nx;
+  }
+  if(fr.length) for(let more = true; more; d++){
+    more = false;
+    for(let A = 0, x = 0; A < sizeA; A++){ const a0 = A * K;
+      for(let B = 0, b0 = 0; B < sizeB; B++, x++, b0 += K){
+        if(tab[x] !== 255) continue;
+        for(let k = 0; k < K; k++) if(tab[fA[a0 + k] + fB[b0 + k]] === d){ tab[x] = d + 1; more = true; break; }
+      } }
+  }
+  return tab;
+}
 const S = (()=>{
 
 // ================= state algebra =================
@@ -435,18 +482,28 @@ function eoCoord(s,axis){ let r=0; for(let p=0;p<11;p++) r|=(s.eo[axis][p]<<p); 
 // ================= HTR labels =================
 const RHO_C = [ null, [4,0,3,7,5,1,2,6], [3,2,6,7,0,1,5,4] ];   // RL->UD (z),  FB->UD (x)
 const RHO_E = [ null, [9,11,3,7,8,10,2,6,0,4,1,5], [1,5,10,11,0,4,8,9,2,3,6,7] ];
-// The finish coordinates [cpi, uei, sei, lb] of compose(s, b) in the domino frame of axis
-// d - what finishCoords(toDomino(compose(s, b), d)) gives, without building the states.
+// The finish coordinates of compose(s, b) in the domino frame of axis d (what finishCoords
+// gives for toDomino(compose(s, b), d)), without building the states: written to out, and
+// the bound returned, or -1 when it is over `most`.  The corners alone often show that.
 const DC_CP=new Int8Array(8), DC_EP=new Int8Array(12), DC_UE=new Int8Array(8), DC_SE=new Int8Array(4);
-function dominoCoordsOf(s, b, d){
-  const F=buildFinish();
-  if(d===0){ for(let i=0;i<8;i++) DC_CP[i]=s.cp[b.cp[i]]; for(let i=0;i<12;i++) DC_EP[i]=s.ep[b.ep[i]]; }
-  else { const rc=RHO_C[d], re=RHO_E[d];
-    for(let i=0;i<8;i++) DC_CP[rc[i]]=rc[s.cp[b.cp[i]]];
-    for(let i=0;i<12;i++) DC_EP[re[i]]=re[s.ep[b.ep[i]]]; }
+let PC_MIN=null;                 // the least of the corner table's 24 entries, by corner perm
+function cornerMin(){
+  if(!PC_MIN){ const F=buildFinish(); PC_MIN=new Uint8Array(40320); for(let i=0;i<40320;i++){ let m=255; for(let c=0;c<24;c++) m=Math.min(m,F.pc[i*24+c]); PC_MIN[i]=m; } }
+  return PC_MIN;
+}
+function dominoCoordsIn(s, b, d, most, out){
+  const F=buildFinish(), sc=s.cp, bc=b.cp, se=s.ep, be=b.ep;
+  if(!PC_MIN) cornerMin();
+  if(d===0) for(let i=0;i<8;i++) DC_CP[i]=sc[bc[i]];
+  else { const rc=RHO_C[d]; for(let i=0;i<8;i++) DC_CP[rc[i]]=rc[sc[bc[i]]]; }
+  const cpi=H.permIndex(DC_CP);
+  if(PC_MIN[cpi]>most) return -1;
+  if(d===0) for(let i=0;i<12;i++) DC_EP[i]=se[be[i]];
+  else { const re=RHO_E[d]; for(let i=0;i<12;i++) DC_EP[re[i]]=re[se[be[i]]]; }
   for(let i=0;i<8;i++) DC_UE[i]=DC_EP[i]; for(let i=0;i<4;i++) DC_SE[i]=DC_EP[8+i]-8;
-  const cpi=H.permIndex(DC_CP), uei=H.permIndex(DC_UE), sei=rank4(DC_SE);
-  return [cpi, uei, sei, Math.max(F.pc[cpi*24+sei], F.pe[uei*24+sei])];
+  const uei=H.permIndex(DC_UE), sei=rank4(DC_SE), x=F.pc[cpi*24+sei], y=F.pe[uei*24+sei], lb=x>y?x:y;
+  if(lb>most) return -1;
+  out[0]=cpi; out[1]=uei; out[2]=sei; return lb;
 }
 function toDomino(s, d){
   if(d===0) return {cp:Int8Array.from(s.cp), ep:Int8Array.from(s.ep)};
@@ -504,13 +561,7 @@ function buildFinish(){
   }
   for(const m of DM){ for(let i=0;i<24;i++){ const p=idx4(i); const q=new Int8Array(4);
     for(let k=0;k<4;k++) q[k]=p[seMove[m][k]]; SET[m][i]=rank4(q); } }
-  const bfs=(T)=>{
-    const tab=new Uint8Array(40320*24).fill(255); tab[0]=0;
-    const tt=DM.map(m=>T[m]), st=DM.map(m=>SET[m]), NM=DM.length;
-    const q=new Int32Array(40320*24); let head=0, tail=0; q[tail++]=0;
-    while(head<tail){ const s=q[head++]; const a=(s/24)|0, b=s%24, nd=tab[s]+1;
-      for(let k=0;k<NM;k++){ const ns=tt[k][a]*24+st[k][b]; if(tab[ns]===255){tab[ns]=nd; q[tail++]=ns;} } }
-    return tab; };
+  const bfs=(T)=>bfsPair(40320,24,DM.map(m=>T[m]),DM.map(m=>SET[m]),[0]);
   FIN={CPT,UET,SET,pc:bfs(CPT),pe:bfs(UET),
        CP:DM.map(m=>CPT[m]), UE:DM.map(m=>UET[m]), SE:DM.map(m=>SET[m]),
        FC:DM.map(m=>m.charCodeAt(0))};
@@ -543,34 +594,32 @@ function finishCoords(dom){
 // minDepth lets a caller that is raising the cap one step at a time skip the depths it
 // has already proven empty.
 function solveFinish(dom, limitSolutions=64, maxDepth=20, minDepth=0, qcap=Infinity){
-  const F=buildFinish(); buildFX();
-  const QC=qcap<99; if(QC){ buildQL(); buildQD(); }
-  const left=(q,lk)=>qcap-q+(lk>=0&&DUF[lk]===1&&DQ[lk]?2:0);
-  const cpi=H.permIndex(dom.cp);
-  const ue=new Int8Array(8); for(let i=0;i<8;i++) ue[i]=dom.ep[i];
-  const uei=H.permIndex(ue);
-  const se=new Int8Array(4); for(let i=0;i<4;i++) se[i]=dom.ep[8+i]-8;
-  const sei=rank4(se);
-  const pc=F.pc, pe=F.pe, CP=F.CP, UE=F.UE, SE=F.SE, FC=F.FC, NM=DM.length;
-  // forbidden (previous, current) face pairs: D->U, L->R, B->F
-  const BAD={}; BAD[68*128+85]=1; BAD[76*128+82]=1; BAD[66*128+70]=1;
+  const [a,b,c]=fdCoords(dom); return solveFinishC(a,b,c,limitSolutions,maxDepth,minDepth,qcap);
+}
+function solveFinishC(cpi, uei, sei, limitSolutions, maxDepth, minDepth, qcap){
+  buildTail();
+  const QC=qcap<99; if(QC){ buildQL(); }
+  const NM=DM.length;
   const sols=[];
   for(let depth=Math.max(finH(cpi,uei,sei),minDepth); depth<=maxDepth; depth++){
     const path=new Array(depth);
-    const dfs=(a,b,c,rem,lf,dep,lk,q)=>{
-      if(sols.length>=limitSolutions) return;
+    // a node is looked at by its parent, so one that cannot be finished costs no call
+    const dfs=(a,b,c,rem,dep,lk,q)=>{
       if(rem===0){ if(a===0&&b===0&&c===0&&q<=qcap){ const o=new Array(dep);
           for(let i=0;i<dep;i++) o[i]=DM[path[i]]; sols.push(o); } return; }
-      if(finH(a,b,c)>rem) return;
-      if(QC && qdH(a,b,c,left(q,lk))>rem) return;
+      const r=rem-1, a0=a*NM, b0=b*NM, c0=c*NM, l0=(lk<0?NM:lk)*NM;
       for(let k=0;k<NM;k++){
-        const f=FC[k]; if(f===lf) continue;
-        if(BAD[lf*128+f]) continue;
+        if(!T_OK[l0+k]) continue;
+        const x=T_CP[a0+k], y=T_UE[b0+k], z=T_SE[c0+k];
+        if(!finOK(x,y,z,r)) continue;
+        const nq=QC?q+qtStep(lk,k):0;
+        if(QC && r>0 && qdH(x,y,z,qcap-nq+(DUF[k]===1&&DQ[k]?2:0))>r) continue;
         path[dep]=k;
-        dfs(CP[k][a],UE[k][b],SE[k][c],rem-1,f,dep+1,k,QC?q+qtStep(lk,k):0);
+        dfs(x,y,z,r,dep+1,k,nq);
+        if(sols.length>=limitSolutions) return;
       }
     };
-    dfs(cpi,uei,sei,depth,0,0,-1,0);
+    if(finOK(cpi,uei,sei,depth) && !(QC && qdH(cpi,uei,sei,qcap)>depth)) dfs(cpi,uei,sei,depth,0,-1,0);
     if(sols.length) return {len:depth, sols};
   }
   return {len:-1, sols:[]};
@@ -593,20 +642,74 @@ function buildFX(){
   const rep=new Int32Array(70).fill(-1); for(let i=0;i<40320;i++) if(rep[MI[i]]<0) rep[MI[i]]=i;
   const mvC=DM.map((m,k)=>{ const t=new Int8Array(70); for(let x=0;x<70;x++) t[x]=MI[F.CP[k][rep[x]]]; return t; });
   const mvU=DM.map((m,k)=>{ const t=new Int8Array(70); for(let x=0;x<70;x++) t[x]=MI[F.UE[k][rep[x]]]; return t; });
-  const bfs=(P,M)=>{ const N=40320*70, tab=new Uint8Array(N).fill(255), q=new Int32Array(N);
-    let h=0, t=0; const s0=MI[0]; q[t++]=s0; tab[s0]=0;
-    while(h<t){ const s=q[h++], a=(s/70)|0, b=s%70, nd=tab[s]+1;
-      for(let k=0;k<NM;k++){ const ns=P[k][a]*70+M[k][b]; if(tab[ns]===255){ tab[ns]=nd; q[t++]=ns; } } }
-    return tab; };
-  FX={ MI, pcm:bfs(F.CP,mvU), pem:bfs(F.UE,mvC) };
+  const bfs=(P,M)=>bfsPair(40320,70,P,M,[MI[0]]);
+  FX={ MI, mvU, mvC, pcm:bfs(F.CP,mvU), pem:bfs(F.UE,mvC) };
+  T_PC=F.pc; T_PE=F.pe; T_PCM=FX.pcm; T_PEM=FX.pem; T_MI=MI;
   return FX;
 }
 // the phase-2 bound from coordinates (corner perm a, U/D edge perm b, slice perm c)
+let T_PC, T_PE, T_PCM, T_PEM, T_MI;
 function finH(a,b,c){
-  const F=FIN, X=FX;
-  let h=F.pc[a*24+c]; const y=F.pe[b*24+c]; if(y>h) h=y;
-  const z=X.pcm[a*70+X.MI[b]]; if(z>h) h=z; const w=X.pem[b*70+X.MI[a]]; if(w>h) h=w;
+  let h=T_PC[a*24+c]; const y=T_PE[b*24+c]; if(y>h) h=y;
+  const z=T_PCM[a*70+T_MI[b]]; if(z>h) h=z; const w=T_PEM[b*70+T_MI[a]]; if(w>h) h=w;
   return h;
+}
+// ---- the finish searches' own tables ----
+// A state and its inverse need the same number of moves, and the two set tables (pcm, pem)
+// read different things from the two, so the inverse gives a second bound.  And every DR
+// state within TAIL moves of solved is listed with its exact distance (884 000 states,
+// 10 MB): a node with that few moves left is either in the list, near enough, or a dead
+// end, so the last levels of every search are one lookup instead of a walk.  Both only cut
+// branches that hold no solution, so what the searches find, and in which order, stays.
+const TAIL=7, TAIL_BITS=21, TAIL_MASK=(1<<TAIL_BITS)-1;
+let TK=null, TV=null, T_CP, T_UE, T_SE, T_OK, T_PAR;
+function tailD(a,b,c){
+  const id=a*40320+b; let i=(Math.imul(id,0x9E3779B1)^Math.imul(c,0x85EBCA6B))>>>(32-TAIL_BITS);
+  for(;;){ const v=TV[i]; if(v===255) return 99; if(TK[i]===id && (v&31)===c) return v>>5; i=(i+1)&TAIL_MASK; }
+}
+function buildTail(){
+  if(TK) return;
+  const F=buildFinish(), N=DM.length; buildFX(); buildInv();
+  // moves of one state side by side: index state * 10 + move
+  T_CP=new Uint16Array(40320*N); T_UE=new Uint16Array(40320*N); T_SE=new Uint8Array(24*N);
+  for(let k=0;k<N;k++){ const c=F.CP[k], u=F.UE[k], e=F.SE[k];
+    for(let i=0;i<40320;i++){ T_CP[i*N+k]=c[i]; T_UE[i*N+k]=u[i]; } for(let i=0;i<24;i++) T_SE[i*N+k]=e[i]; }
+  T_PAR=new Uint8Array(40320);
+  for(let i=0;i<40320;i++){ const pp=H.indexPerm(i); let n=0; for(let x=0;x<8;x++) for(let y=x+1;y<8;y++) if(pp[y]<pp[x]) n^=1; T_PAR[i]=n; }
+  DK=new Uint32Array(1<<DEAD_BITS); DV=new Uint32Array(1<<DEAD_BITS);
+  // may move k follow move j (j = N: the start)?  not the same face, and opposite faces in
+  // one order only (never D then U, L then R, B then F)
+  T_OK=new Uint8Array((N+1)*N).fill(1);
+  for(let j=0;j<N;j++) for(let k=0;k<N;k++){ const f=DM[j][0], g=DM[k][0];
+    if(f===g || (f==='D'&&g==='U') || (f==='L'&&g==='R') || (f==='B'&&g==='F')) T_OK[j*N+k]=0; }
+  TK=new Uint32Array(TAIL_MASK+1); TV=new Uint8Array(TAIL_MASK+1).fill(255);
+  const add=(a,b,c,d)=>{
+    const id=a*40320+b; let i=(Math.imul(id,0x9E3779B1)^Math.imul(c,0x85EBCA6B))>>>(32-TAIL_BITS);
+    for(;;){ const v=TV[i]; if(v===255){ TK[i]=id; TV[i]=d<<5|c; return true; }
+      if(TK[i]===id && (v&31)===c) return false; i=(i+1)&TAIL_MASK; } };
+  let fr=[0,0,0]; add(0,0,0,0);
+  for(let d=1; d<=TAIL; d++){ const nx=[];
+    for(let i=0;i<fr.length;i+=3){ const a=fr[i]*N, b=fr[i+1]*N, c=fr[i+2]*N;
+      for(let k=0;k<N;k++){ const x=T_CP[a+k], y=T_UE[b+k], z=T_SE[c+k];
+        if(add(x,y,z,d)) nx.push(x,y,z); } }
+    fr=nx; }
+  // one more move: only a bit for each state, by its hash (no: more than 8 moves for sure;
+  // yes: 8 moves or fewer, or another state's bit - one in twelve)
+  T8=new Uint32Array(1<<(T8_BITS-5));
+  const bit=(a,b,c)=>{ const h=(Math.imul(a*40320+b,0x9E3779B1)^Math.imul(c,0x85EBCA6B))>>>(32-T8_BITS); T8[h>>>5]|=1<<(h&31); };
+  for(let i=0;i<=TAIL_MASK;i++) if(TV[i]!==255){ const id=TK[i], b=id%40320; bit((id-b)/40320, b, TV[i]&31); }
+  for(let i=0;i<fr.length;i+=3){ const a=fr[i]*N, b=fr[i+1]*N, c=fr[i+2]*N;
+    for(let k=0;k<N;k++) bit(T_CP[a+k],T_UE[b+k],T_SE[c+k]); }
+}
+const T8_BITS=26; let T8=null;
+function near8(a,b,c){ const h=(Math.imul(a*40320+b,0x9E3779B1)^Math.imul(c,0x85EBCA6B))>>>(32-T8_BITS); return (T8[h>>>5]>>>(h&31)&1)===1; }
+// can (a,b,c) still be solved in r moves, by every bound at hand?
+function finOK(a,b,c,r){
+  if(T_PC[a*24+c]>r || T_PE[b*24+c]>r || T_PCM[a*70+T_MI[b]]>r || T_PEM[b*70+T_MI[a]]>r) return false;
+  if(r<=TAIL) return tailD(a,b,c)<=r;
+  if(r===TAIL+1 && !near8(a,b,c)) return false;
+  const x=INV8[a], y=INV8[b];
+  return T_PCM[x*70+T_MI[y]]<=r && T_PEM[y*70+T_MI[x]]<=r;
 }
 // ---- quarter turns on the finish (the counting of the FR subsets research) ----
 // U U' D D' count 1; U2 D2, the side half turns and a U D' / U' D pair count 0.
@@ -674,68 +777,62 @@ function qtLook(qt, n, e){ const v = qt[n + ',' + e + 'e']; return v != null ? v
 // d_k(x) = min( d_k(m x) + |m| over the 0-qt steps, d_{k-1}(m x) + 1 over the quarter
 // turns ), filled layer by layer with a bucket queue.  About 20 MB, built when first used.
 const QK = 9;
-let QD = null;
-function buildQD(){
-  if(QD) return QD;
-  const F = buildFinish(), N = 40320 * 24;
-  const zero = [1, 4, 6, 7, 8, 9], quarter = [0, 2, 3, 5];
-  // the 0-qt steps as (move, move) pairs (-1: single move); weights 1 or 2
-  const ZA = [1, 4, 6, 7, 8, 9, 0, 2], ZB = [-1, -1, -1, -1, -1, -1, 5, 3];
-  const layer = (T) => {
-    const SE = F.SE, out = [];
-    const A0 = ZA.map(k => T[k]), B0 = ZB.map(k => k < 0 ? null : T[k]);
-    const SA = ZA.map(k => SE[k]), SB = ZB.map(k => k < 0 ? null : SE[k]);
-    const QA = quarter.map(k => T[k]), QS = quarter.map(k => SE[k]);
-    const ord = new Int32Array(N), ring = [new Int32Array(N), new Int32Array(N), new Int32Array(N)];
-    let prev = null;
-    for(let q = 0; q <= QK; q++){
-      const d = new Uint8Array(N);
-      if(!prev){ d.fill(255); d[0] = 0; }
-      else {
-        d.set(prev);
-        for(let a = 0, x = 0; a < 40320; a++) for(let c = 0; c < 24; c++, x++){
-          const v = prev[x]; if(v === 255) continue;
-          for(let m = 0; m < 4; m++){ const y = QA[m][a] * 24 + QS[m][c]; if(v + 1 < d[y]) d[y] = v + 1; }
-        }
-      }
-      // the starting values, sorted by counting
-      const cnt = new Int32Array(257);
-      for(let x = 0; x < N; x++) cnt[d[x] + 1]++;
-      for(let v = 1; v < 257; v++) cnt[v] += cnt[v - 1];
-      const st = cnt.slice();
-      for(let x = 0; x < N; x++) if(d[x] !== 255) ord[st[d[x]]++] = x;
-      const len = [0, 0, 0];
-      const relax = (x, v) => {
-        const a = (x / 24) | 0, c = x - a * 24;
-        for(let m = 0; m < 8; m++){
-          let y, w;
-          if(B0[m]){ const a1 = A0[m][a], c1 = SA[m][c]; y = B0[m][a1] * 24 + SB[m][c1]; w = 2; }
-          else { y = A0[m][a] * 24 + SA[m][c]; w = 1; }
-          const nv = v + w;
-          if(nv < d[y]){ d[y] = nv; const r = nv % 3; ring[r][len[r]++] = y; }
-        }
-      };
-      for(let v = 0; v < 255; v++){
-        const r = v % 3;
-        const s0 = cnt[v], s1 = cnt[v + 1];
-        if(s0 === s1 && !len[r] && !len[(v + 1) % 3] && !len[(v + 2) % 3] && s0 >= cnt[255]) break;
-        for(let i = s0; i < s1; i++){ const x = ord[i]; if(d[x] === v) relax(x, v); }
-        const R = ring[r];
-        for(let i = 0; i < len[r]; i++){ const x = R[i]; if(d[x] === v) relax(x, v); }
-        len[r] = 0;
-      }
-      out.push(d); prev = d;
+const QDC = [], QDE = [], QMC = [], QME = [];
+let QTT = null;
+// the layers up to q of all four tables: corner perm (QDC) and U/D edge perm (QDE) with the
+// slice perm, corner perm with the slots of the U-layer edges (QMC) and the other way round
+// (QME).  Built as the searches ask for them; the same array stands for every later q once
+// more quarter turns change nothing.
+function qtLayersTo(q){
+  if(QMC.length > q) return;
+  const F = buildFinish(), X = buildFX();
+  if(!QTT) QTT = [[QDC, F.CP, F.SE, 24, 0], [QDE, F.UE, F.SE, 24, 0], [QMC, F.CP, X.mvU, 70, X.MI[0]], [QME, F.UE, X.mvC, 70, X.MI[0]]]
+    .map(([out, T, U, W, g]) => ({ out, grow: qtGrow(T, U, W, g) }));
+  for(const t of QTT) while(t.out.length <= q) t.out.push(t.grow());
+}
+// Gives the layers q = 0, 1, ... one a call, over 40320 x W, for the move tables T and U of
+// the two coordinates; g: the second coordinate of solved.  A layer starts as the one
+// before; only what that one improved can pass a quarter turn on to something better, and
+// only what improves now is walked on with the 0-qt steps.
+function qtGrow(T, U, W, g){
+  const N = 40320 * W;
+  // the 0-qt steps: six half turns, then U D' and U' D (2 moves)
+  const flat = (t, n, mul) => { const o = new Int32Array(n * 12), st = [[1], [4], [6], [7], [8], [9], [0, 5], [2, 3], [0], [2], [3], [5]];
+    st.forEach(([m, k], i) => { for(let x = 0; x < n; x++){ const y = t[m][x]; o[x * 12 + i] = (k === undefined ? y : t[k][y]) * mul; } });
+    return o; };
+  let fT = null, fU = null, prev = null, imp = null, B = [];
+  const put = (y, v) => { (B[v] || (B[v] = [])).push(y); };
+  return () => {
+    if(prev && !imp.length) return prev;
+    if(!fT){ fT = flat(T, 40320, W); fU = flat(U, W, 1); }
+    let d;
+    if(!prev){ d = new Uint8Array(N).fill(255); d[g] = 0; put(g, 0); }
+    else {
+      d = prev.slice();
+      for(let i = 0; i < imp.length; i++){ const x = imp[i], a = (x / W) | 0, a0 = a * 12, c0 = (x - a * W) * 12, v = prev[x] + 1;
+        for(let m = 8; m < 12; m++){ const y = fT[a0 + m] + fU[c0 + m]; if(v < d[y]){ d[y] = v; put(y, v); } } }
     }
-    return out;
+    const nx = [];
+    for(let v = 0; v < B.length; v++){
+      const L = B[v]; if(!L) continue;
+      for(let i = 0; i < L.length; i++){ const x = L[i]; if(d[x] !== v) continue;
+        nx.push(x);
+        const a = (x / W) | 0, a0 = a * 12, c0 = (x - a * W) * 12;
+        for(let m = 0; m < 8; m++){ const y = fT[a0 + m] + fU[c0 + m], w = v + (m < 6 ? 1 : 2); if(w < d[y]){ d[y] = w; put(y, w); } }
+      }
+      B[v] = null;
+    }
+    B = []; imp = nx; prev = d;
+    if(!imp.length) fT = fU = null;
+    return d;
   };
-  QD = { c: layer(F.CP), e: layer(F.UE) };
-  return QD;
 }
 // the bound with r qt left (past QK these tables give none)
 function qdH(a, b, c, r){
   if(r > QK) return 0;
   if(r < 0) return 99;
-  const x = QD.c[r][a * 24 + c], y = QD.e[r][b * 24 + c];
+  if(QMC.length <= r) qtLayersTo(r);
+  const x = QDC[r][a * 24 + c], y = QDE[r][b * 24 + c];
   return x > y ? x : y;
 }
 // the qt cap a setting gives a state: qt maps a key (see qtKey) to 'min' (the bound only),
@@ -745,6 +842,18 @@ function qtCap(dom, qt){
   const [n, e] = qtNE(dom), m = qtLook(qt, n, e);
   if(m !== 'min' && m !== 'p2') return Infinity;
   return qtLB(dom) + (m === 'p2' ? 2 : 0);
+}
+// the same from coordinates
+let CNAME=null;
+function qtCapC(a, b, qt){
+  if(!qt) return Infinity;
+  buildQL();
+  if(!CNAME) CNAME=Array.from({length:40320},(_,i)=>htrSubset(H.indexPerm(i)).name);
+  let e=QL.EB[b]; const raw=QL.CT[a];
+  if(raw===6 || raw===8 || (raw===4 && e>=6)) e=8-e;
+  const m=qtLook(qt, CNAME[a], e);
+  if(m!=='min' && m!=='p2') return Infinity;
+  return qtLBc(a,b)+(m==='p2'?2:0);
 }
 const FD_UE=new Int8Array(8), FD_SE=new Int8Array(4);
 function fdCoords(z){
@@ -766,35 +875,157 @@ function finWithin(z, r){ const [a,b,c]=fdCoords(z); return finH(a,b,c)<=r; }
 // to gigabytes.  Clearing only costs time.
 const FLC=new Map(), FLC_MAX=1500000; let FLC_N=0;
 function finishLen(dom, maxDepth=20, qcap=Infinity){
-  const F=buildFinish(); buildFX();
-  const QC=qcap<99; if(QC){ buildQL(); buildQD(); }
-  const [a0,b0,c0]=fdCoords(dom);
+  const [a,b,c]=fdCoords(dom); return finLenC(a,b,c,maxDepth,qcap);
+}
+// the same from coordinates
+function finLenC(a0,b0,c0,maxDepth,qcap){
+  buildTail(); if(qcap<99){ buildQL(); buildQ0(); }
+  const QC=qcap<99; if(!QC) qcap=Infinity;
+  else if(qcap<0) return -1;
+  // every quarter turn changes the corners' parity, so a cap of the other parity is one less
+  else if((qcap^T_PAR[a0])&1){ if(--qcap<0) return -1; }
+  if(a0===0&&b0===0&&c0===0) return 0;
   if(FLC_N>FLC_MAX){ FLC.clear(); FLC_N=0; }
   let M=FLC.get(qcap); if(!M){ M=new Map(); FLC.set(qcap,M); }
+  // a state and its inverse have the same length (and the same quarter turns): one entry
+  { const x=INV8[a0], y=INV8[b0]; if(x<a0 || (x===a0 && y<b0)){ a0=x; b0=y; c0=INV4[c0]; } }
   const key=(a0*40320+b0)*24+c0, known=M.get(key);
   let lbK=0;
   if(known!==undefined){ if(known>=0) return known<=maxDepth?known:-1; lbK=-known-1; if(lbK>maxDepth) return -1; }
-  const CP=F.CP, UE=F.UE, SE=F.SE, FC=F.FC, NM=DM.length;
-  const BAD={}; BAD[68*128+85]=1; BAD[76*128+82]=1; BAD[66*128+70]=1;
-  // after a U-face quarter turn a D-face one can pair with it and take back 2 from the rest
-  const left=(q,lk)=>qcap-q+(lk>=0&&DUF[lk]===1&&DQ[lk]?2:0);
   const d0=Math.max(finH(a0,b0,c0), QC?qdH(a0,b0,c0,qcap):0, lbK);
   for(let depth=d0; depth<=maxDepth; depth++){
-    const dfs=(a,b,c,rem,lf,lk,q)=>{
-      if(rem===0) return a===0&&b===0&&c===0&&q<=qcap;
-      if(finH(a,b,c)>rem) return false;
-      if(QC && qdH(a,b,c,left(q,lk))>rem) return false;
-      for(let k=0;k<NM;k++){
-        const f=FC[k]; if(f===lf || BAD[lf*128+f]) continue;
-        if(dfs(CP[k][a],UE[k][b],SE[k][c],rem-1,f,k,QC?q+qtStep(lk,k):0)) return true;
-      }
-      return false;
-    };
-    if(dfs(a0,b0,c0,depth,0,-1,0)){ if(known===undefined) FLC_N++; M.set(key,depth); return depth; }
+    if(!(QC ? qtOK(a0,b0,c0,depth,qcap) : finOK(a0,b0,c0,depth))) continue;
+    if((QC && qcap===0) || finWalk(a0,b0,c0,depth,3,QC?qcap:99)){ if(known===undefined) FLC_N++; M.set(key,depth); return depth; }
   }
   if(known===undefined) FLC_N++;
   M.set(key,-(Math.max(maxDepth,d0-1)+2));
   return -1;
+}
+// The walk behind finLenC: only whether a finish of `rem` moves within q quarter turns
+// exists, so it goes block by block: all the turns of one axis at once (U D' is one step of
+// 2 moves and no quarter turn), then another axis.  ax: the axis of the block before.
+// Called for rising rem, so a finish found is never shorter than rem.
+const FB=(()=>{ const o=[], ix=m=>DM.indexOf(m), U=[-1,0,1,2], D=[-1,3,4,5];
+  for(let u=0;u<4;u++) for(let d=0;d<4;d++) if(u||d){ const qu=u&1, qd=d&1;
+    o.push([0, U[u]<0?D[d]:U[u], u&&d?D[d]:-1, (u?1:0)+(d?1:0), qu&&qd?(u!==d?0:2):qu+qd]); }
+  for(const [t,x,y] of [[1,'R2','L2'],[2,'F2','B2']]) o.push([t,ix(x),-1,1,0],[t,ix(y),-1,1,0],[t,ix(x),ix(y),2,0]);
+  return o; })();
+const FB_AX=Int32Array.from(FB,x=>x[0]), FB_M1=Int32Array.from(FB,x=>x[1]), FB_M2=Int32Array.from(FB,x=>x[2]), FB_N=Int32Array.from(FB,x=>x[3]), FB_Q=Int32Array.from(FB,x=>x[4]);
+// What a walk has shown to be a dead end is kept in a table of fixed size (a new entry
+// overwrites an old one): the state, the axis of the block before it, the quarter turns
+// left and the moves left.  The same states come up again through turns that commute, at
+// the next depth and in the next search.
+const DEAD_BITS=19; let DK=null, DV=null;
+function finWalk(a,b,c,rem,ax,q){
+  let h=0, id=0, tag=0;
+  if(rem>TAIL+1){
+    id=a*40320+b; tag=((c*4+ax)*32+(q>30?31:q))+1;
+    h=(Math.imul(id,0x9E3779B1)^Math.imul(tag,0x85EBCA6B))>>>(32-DEAD_BITS);
+    if(DK[h]===id){ const v=DV[h]; if((v&0xFFFF)===tag && (v>>>16)>=rem) return false; }
+  }
+  const a1=a*10, b1=b*10, c1=c*10;
+  for(let k=0;k<21;k++){
+    if(FB_AX[k]===ax) continue;
+    const r=rem-FB_N[k], nq=q===99?99:q-FB_Q[k];
+    if(r<0 || nq<0) continue;
+    const m=FB_M1[k], n=FB_M2[k];
+    let x=T_CP[a1+m], y=T_UE[b1+m], z=T_SE[c1+m];
+    if(n>=0){ x=T_CP[x*10+n]; y=T_UE[y*10+n]; z=T_SE[z*10+n]; }
+    if(nq===0){ if(q0D(x,y,z,FB_AX[k])<=r) return true; continue; }
+    if(r===0){ if(x===0&&y===0&&z===0) return true; continue; }
+    if(nq===99){ if(!finOK(x,y,z,r)) continue; if(r<=TAIL) return true; }
+    else if(!qtOK(x,y,z,r,nq)) continue;
+    if(finWalk(x,y,z,r,FB_AX[k],nq)) return true;
+  }
+  if(rem>TAIL+1){ DK[h]=id; DV[h]=rem<<16|tag; }
+  return false;
+}
+// Every optimal finish at once: L moves, the length finLenC gave, within q quarter turns.
+// Gives the states met on the way, from both ends: A holds z.P for every beginning P of
+// such a finish, B the states P themselves (the inverse state after the finish's end is
+// taken from it), each with the moves left there.  Turns on one axis commute, so a step of
+// two gives the state after either one of them too.
+const stKey=(a,b,c,r)=>((a*40320+b)*24+c)*32+r;
+function finAll(a0,b0,c0,L,q0){
+  const A=new Set(), B=new Set(), ok=new Set();
+  if(q0<99 && ((q0^T_PAR[a0])&1)) q0--;
+  if(q0>=99) q0=99;
+  const walk=(a,b,c,rem,ax,q,pa,pb,pc)=>{
+    if(rem===0) return a===0&&b===0&&c===0;
+    const id=a*40320+b, tag=((c*4+ax)*32+(q>30?31:q))+1, h=(Math.imul(id,0x9E3779B1)^Math.imul(tag,0x85EBCA6B))>>>(32-DEAD_BITS);
+    if(DK[h]===id){ const v=DV[h]; if((v&0xFFFF)===tag && (v>>>16)>=rem) return false; }
+    const ky=(stKey(a,b,c,rem)*4+ax)*32+(q>30?31:q);
+    if(ok.has(ky)) return true;
+    let any=false;
+    for(let k=0;k<21;k++){
+      if(FB_AX[k]===ax) continue;
+      const r=rem-FB_N[k], nq=q===99?99:q-FB_Q[k];
+      if(r<0 || nq<0) continue;
+      const m=FB_M1[k], n=FB_M2[k];
+      const x1=T_CP[a*10+m], y1=T_UE[b*10+m], z1=T_SE[c*10+m];
+      const x=n<0?x1:T_CP[x1*10+n], y=n<0?y1:T_UE[y1*10+n], z=n<0?z1:T_SE[z1*10+n];
+      if(!(nq===99 ? finOK(x,y,z,r) : qtOK(x,y,z,r,nq))) continue;
+      const u1=T_CP[pa*10+m], v1=T_UE[pb*10+m], w1=T_SE[pc*10+m];
+      const u=n<0?u1:T_CP[u1*10+n], v=n<0?v1:T_UE[v1*10+n], w=n<0?w1:T_SE[w1*10+n];
+      if(!walk(x,y,z,r,FB_AX[k],nq,u,v,w)) continue;
+      any=true;
+      A.add(stKey(x,y,z,r)); B.add(stKey(u,v,w,L-r));
+      if(n>=0){ A.add(stKey(x1,y1,z1,r+1)); B.add(stKey(u1,v1,w1,L-r-1));
+        A.add(stKey(T_CP[a*10+n],T_UE[b*10+n],T_SE[c*10+n],r+1));
+        B.add(stKey(T_CP[pa*10+n],T_UE[pb*10+n],T_SE[pc*10+n],L-r-1)); }
+    }
+    if(any) ok.add(ky); else { DK[h]=id; DV[h]=rem<<16|tag; }
+    return any;
+  };
+  walk(a0,b0,c0,L,3,q0,0,0,0); B.add(stKey(0,0,0,0));
+  return [A,B];
+}
+// The states that need no quarter turn (half turns and U D' pairs: 192 corner and 1152 edge
+// permutations) all have their exact number of moves listed, so a walk with no quarter turn
+// left is one lookup.  The turns of one axis in a row are one step here too: U D' and then
+// U2 is U' D', two quarter turns.  So there are two tables: Q0 for any finish, and Q0N for
+// one that does not begin on the U-D axis (what is left after a step on it).
+let Q0=null, Q0N=null, Q0C=null, Q0E=null;
+function q0D(a,b,c,ax){ const i=Q0C[a], j=Q0E[b]; return i<0||j<0 ? 99 : (ax===0?Q0N:Q0)[(i*1152+j)*24+c]; }
+function buildQ0(){
+  if(Q0) return;
+  buildTail();
+  // the steps by axis (U-D, R-L, F-B)
+  const AXS=[[[1],[4],[1,4],[0,5],[2,3]], [[6],[7],[6,7]], [[8],[9],[8,9]]], st=AXS.flat();
+  const orb=T=>{ const id=new Int16Array(40320).fill(-1), L=[0]; id[0]=0;
+    for(let h=0;h<L.length;h++) for(const [m,n] of st){ let y=T[L[h]*10+m]; if(n!==undefined) y=T[y*10+n];
+      if(id[y]<0){ id[y]=L.length; L.push(y); } }
+    return [id,L]; };
+  const [ic,LC]=orb(T_CP), [ie,LE]=orb(T_UE), N=LC.length*LE.length*24;
+  Q0C=ic; Q0E=ie;
+  const next=(s,[m,n])=>{ const c=s%24, t=(s-c)/24, j=t%1152, i=(t-j)/1152;
+    let x=T_CP[LC[i]*10+m], y=T_UE[LE[j]*10+m], z=T_SE[c*10+m];
+    if(n!==undefined){ x=T_CP[x*10+n]; y=T_UE[y*10+n]; z=T_SE[z*10+n]; }
+    return (ic[x]*1152+ie[y])*24+z; };
+  // D[x]: the shortest finish whose first step is on axis x, so its next one is not.  Every
+  // step's inverse is a step, so the walk back from solved gives the distances.
+  const D=[0,1,2].map(()=>new Uint8Array(N).fill(99)), B=[];
+  const from=(s,ax,d)=>{ for(let x=0;x<3;x++) if(x!==ax) for(const k of AXS[x]){ const y=next(s,k), e=d+k.length;
+    if(D[x][y]>e){ D[x][y]=e; (B[e]||(B[e]=[])).push(y*3+x); } } };
+  from(0,3,0);
+  for(let d=1; d<B.length; d++) for(const v of B[d]||[]){ const x=v%3, s=(v-x)/3; if(D[x][s]===d) from(s,x,d); }
+  Q0=D[0]; Q0N=D[1];
+  for(let i=0;i<N;i++){ if(D[2][i]<Q0N[i]) Q0N[i]=D[2][i]; if(Q0N[i]<Q0[i]) Q0[i]=Q0N[i]; }
+  Q0[0]=Q0N[0]=0;
+}
+// The same question with q quarter turns left, by the tables that count them: corners x
+// slice and edges x slice (QD), corners x the slots of the four U-layer edges and edges x
+// the slots of the four U-layer corners (QM), the last two for the inverse as well.
+function qtOK(a,b,c,r,q){
+  if(q===0) return q0D(a,b,c,3)<=r;
+  if(r<=TAIL){ if(tailD(a,b,c)>r) return false; }
+  else if(r===TAIL+1 && !near8(a,b,c)) return false;
+  if(q>QK) return finOK(a,b,c,r);
+  // the tables that turn most states away come first
+  if(QMC.length<=q) qtLayersTo(q);
+  const mc=QMC[q], me=QME[q], x=INV8[a], y=INV8[b];
+  return me[y*70+T_MI[x]]<=r && mc[a*70+T_MI[b]]<=r && me[b*70+T_MI[a]]<=r && mc[x*70+T_MI[y]]<=r
+      && QDC[q][a*24+c]<=r;
 }
 // ========== optimal finish written through HTR (NISS allowed for the HTR step) ==========
 // HTR = corners in the half-turn group (96 permutations) and every U/D-layer edge in its
@@ -894,6 +1125,17 @@ function htrFinish(dom, maxA=4, cap=300, fl, qcap=Infinity){
   HFC.set(hk, r);
   return r && { ...r, nm:r.nm.slice(), im:r.im.slice(), fin:r.fin.slice() };
 }
+// moves and quarter turns (as the qt limits count them) of a line of DR moves, with the
+// turns of one axis in a row put together
+function lineQt(seq){
+  const st=[];
+  for(const m of seq){ const ax=C.FACE_AXIS[m[0]], o='URF'.includes(m[0])?0:1; let t=st[st.length-1];
+    if(!t||t.ax!==ax) st.push(t={ax,v:[0,0]});
+    t.v[o]=(t.v[o]+C.MOVE_AMT[m])%4; if(!t.v[0]&&!t.v[1]) st.pop(); }
+  let n=0, q=0;
+  for(const {ax,v:[u,d]} of st){ n+=(u?1:0)+(d?1:0); if(ax===0) q+=u&1&&d&1?(u===d?2:0):(u&1)+(d&1); }
+  return {n,q};
+}
 function htrFinish1(dom, fl, qcap){
   // every route is looked at (no cap on the routes or on one side's length), so the
   // shortest HTR among the optimal finishes is always found
@@ -905,8 +1147,8 @@ function htrFinish1(dom, fl, qcap){
   // and the optimal finish cut at its last quarter turn reaches k + hd = F: some k <= F
   // always works.  Every move on the way has to stay on an optimal finish, so the phase-2
   // bound prunes both sides.
-  const T=buildHTR(); buildFX(); buildInv();
-  const QC=qcap<99; if(QC) buildQL();
+  const T=buildHTR(); buildTail();
+  const QC=qcap<99; if(QC){ buildQL(); buildQ0(); }
   const FL=fl!=null&&fl>=0?fl:finishLen(dom, 20, qcap);
   if(FL<0) return null;
   const Fn=FIN, CP=Fn.CP, UE=Fn.UE, SE=Fn.SE;
@@ -927,13 +1169,28 @@ function htrFinish1(dom, fl, qcap){
   const z0={cp:dom.cp, ep:dom.ep}, zi=dinv(z0);
   const best0=Math.min(T.cd[coset(z0)], T.cd[coset(zi)]);
   const along=(z,path)=>{ for(const m of path) z=rmul(z,T.mst[m]); return z; };
+  // the half-turn finish by descent from y (h moves), not opening on the face the HTR step
+  // ended on where that can be avoided.  The whole line a fin inv(b) also has to keep to the
+  // length and the quarter turns asked for once the turns that meet at the joints are put
+  // together (U D' and then U2 is U' D': two quarter turns), or the next descent is tried.
+  const halfFin=(y0,h0,A,B)=>{
+    const Bi=C.invertSeq(B), fin=[];
+    const go=(y,d,lf)=>{
+      if(d===0){ if(!QC) return true; const w=lineQt(A.concat(fin,Bi)); return w.n===FL&&w.q<=qcap; }
+      for(const good of [true,false]) for(let i=0;i<HMV.length;i++){
+        if(okNext(lf,face(HMV[i]))!==good) continue;
+        const y2=rmul(y,T.mst[HMV[i]]); if(hdOf(y2)!==d-1) continue;
+        fin.push(HMV[i]); if(go(y2,d-1,face(HMV[i]))) return true; fin.pop(); }
+      return false; };
+    return go(y0,h0,A.length?face(A[A.length-1]):'')?fin:null; };
   let pick=null, seen=0;
+  const [ha,hb,hc]=fdCoords(z0), ON=finAll(ha,hb,hc,FL,QC?qcap:Infinity);
   // everything below runs on coordinates: corner perm a, U/D edge perm b, slice perm c;
   // a move is a table lookup, and the HTR coset is cls[a] with the M-edge set of b
   for(let k=best0; k<=FL && !pick; k++){
     const hNeed=FL-k; seen=0;
     for(const swap of [false,true]){
-      const s=swap?zi:z0, [sa,sb,sc]=fdCoords(s);
+      const s=swap?zi:z0, [sa,sb,sc]=fdCoords(s), on=ON[swap?1:0];
       // p: the enumerated side (normal when swap=false), w = s.p
       // qa / qb: quarter turns used on the two sides so far, with the last move index
       const recP=(a,b,c,p,lf,qa,la)=>{
@@ -955,13 +1212,13 @@ function htrFinish1(dom, fl, qcap){
               const v=along(V0(),q), y=swap?v:dinv(v), h=hdOf(y); if(h!==hNeed) return;
               const A=swap?q.slice():p.slice(), B=swap?p.slice():q.slice();
               const sc=(A.length&&B.length?1:0);
-              if(!pick||sc<pick.sc) pick={sc,h,y,a:A,b:B}; return; }
+              if(!pick||sc<pick.sc){ const fin=halfFin(y,h,A,B); if(fin) pick={sc,fin,a:A,b:B}; } return; }
             const left=FL-p.length-q.length-1;
             for(let i=0;i<NDM;i++){ const f=DMF[i]; if(!OKT[lf2*7+f]) continue;
               const na=CP[i][a2], nb=UE[i][b2];
               if(CD[CLS[na]*NE+MUE[nb]]>rem-1) continue;
               const nc=SE[i][c2];
-              if(finH(na,nb,nc)>left) continue;
+              if(!finOK(na,nb,nc,left)) continue;
               q.push(DM[i]); recQ(na,nb,nc,q,f,QC?qb+qtStep(lb2,i):0,i); q.pop();
               if(pick&&pick.sc===0) return; }
           };
@@ -972,8 +1229,10 @@ function htrFinish1(dom, fl, qcap){
         const left=FL-p.length-1;
         for(let i=0;i<NDM;i++){ const f=DMF[i]; if(!OKT[lf*7+f]) continue;
           const na=CP[i][a], nb=UE[i][b], nc=SE[i][c];
-          if(finH(na,nb,nc)>left) continue;
-          p.push(DM[i]); recP(na,nb,nc,p,f,QC?qa+qtStep(la,i):0,i); p.pop();
+          // only on along an optimal finish (exactly those: see finAll)
+          if(!on.has(stKey(na,nb,nc,left))) continue;
+          const qn=QC?qa+qtStep(la,i):0;
+          p.push(DM[i]); recP(na,nb,nc,p,f,qn,i); p.pop();
           if(pick&&pick.sc===0) return; }
       };
       recP(sa,sb,sc,[],6,0,-1);
@@ -985,15 +1244,7 @@ function htrFinish1(dom, fl, qcap){
     const opt=solveFinish(dom,1,20,0,qcap);
     return opt.len<0 ? null : { nm:opt.sols[0], im:[], fin:[], htr:opt.len };
   }
-  // half-turn finish by descent; avoid opening on the face the HTR step ended on
-  const fin=[]; let y=pick.y, lf=pick.a.length?face(pick.a[pick.a.length-1]):'';
-  for(let d=pick.h; d>0; d--){
-    let c1=-1, c2=-1;
-    for(let i=0;i<HMV.length;i++){ const y2=rmul(y,T.mst[HMV[i]]); if(hdOf(y2)!==d-1) continue;
-      if(c2<0) c2=i; if(okNext(lf,face(HMV[i])) && c1<0) c1=i; }
-    const i=c1>=0?c1:c2; fin.push(HMV[i]); y=rmul(y,T.mst[HMV[i]]); lf=face(HMV[i]);
-  }
-  return { nm:pick.a, im:pick.b, fin, htr:pick.a.length+pick.b.length };
+  return { nm:pick.a, im:pick.b, fin:pick.fin, htr:pick.a.length+pick.b.length };
 }
 function fromDomino(mvs, d){
   if(d===0) return mvs;
@@ -1003,7 +1254,7 @@ function fromDomino(mvs, d){
   return mvs.map(m=>inv[m[0]]+m.slice(1));
 }
 
-return {dominoCoordsOf,compose,invert,rightMul,leftMulInv,combCoord,coCoord,eoMoveSet,drTable,eoTable,eoCoord,rzpTable,coMoveTable,cbMoveTable,toDomino,htrSubset,htrBadEdges,buildFinish,solveFinish,fromDomino,finishCoords,htrFinish,finishLen,finishLB,qtOf,qtLB,qtCap};
+return {dominoCoordsIn,cornerMin,finOK,buildTail,solveFinishC,qtLayersTo,finLenC,qtCapC,compose,invert,rightMul,leftMulInv,combCoord,coCoord,eoMoveSet,drTable,eoTable,eoCoord,rzpTable,coMoveTable,cbMoveTable,toDomino,htrSubset,htrBadEdges,buildFinish,solveFinish,fromDomino,finishCoords,htrFinish,finishLen,finishLB,qtOf,qtLB,qtCap};
 })();
 
 const SL = (()=>{
@@ -2755,15 +3006,45 @@ function tables(a){
   return CACHE[a];
 }
 
-// multi-goal BFS on a pair of coordinates
-function bfsPair(sizeA, sizeB, tA, tB, seeds){
-  const N = sizeA * sizeB, tab = new Uint8Array(N).fill(255);
-  const q = new Int32Array(N); let h = 0, t = 0;
-  for(const g of seeds){ if(tab[g] === 255){ tab[g] = 0; q[t++] = g; } }
-  while(h < t){ const x = q[h++], A = (x / sizeB) | 0, B = x % sizeB, nd = tab[x] + 1;
-    for(let k = 0; k < NM; k++){ const ns = tA[k][A] * sizeB + tB[k][B];
-      if(tab[ns] === 255){ tab[ns] = nd; q[t++] = ns; } } }
-  return tab;
+// The three DR axes are the same cube turned, so the tables of axes 1 and 2 are axis 0's with
+// the coordinates renamed.  The renaming is found by walking both sets of move tables side
+// by side from solved, for a symmetry that takes axis a and its EO axis to axis 0's, and
+// it is checked on every value and every move (null: none fits, the table is built outright).
+const SYM_MAP = {};
+function symMap(a){
+  if(SYM_MAP[a] !== undefined) return SYM_MAP[a];
+  const T = tables(a), O = tables(0), ax = [0, 0, 0];
+  ax[a] = 0; ax[eoRef(a)] = eoRef(0); ax[3 - a - eoRef(a)] = 3 - eoRef(0);
+  const F = ['UD', 'RL', 'FB'];
+  const pair = (tA, tO, size, xA, xO, mv) => {
+    const m = new Int32Array(size).fill(-1), q = [xA]; m[xA] = xO;
+    for(let h = 0; h < q.length; h++) for(let k = 0; k < NM; k++){ const y = tA[k][q[h]], z = tO[mv[k]][m[q[h]]];
+      if(m[y] < 0){ m[y] = z; q.push(y); } else if(m[y] !== z) return null; }
+    return q.length === size ? m : null;
+  };
+  const I = C.initState();
+  for(let g = 0; g < 16; g++){
+    const mv = MOVES.map(m => { const x = C.FACE_AXIS[m[0]], s = F[x].indexOf(m[0]) ^ (g >> x & 1);
+      const amt = C.MOVE_AMT[m]; return MOVES.indexOf(C.mkMove(F[ax[x]][s], g & 8 ? 4 - amt : amt)); });
+    const e = pair(T.eoT, O.eoT, 2048, eoIndex(I, a), eoIndex(I, 0), mv); if(!e) continue;
+    const c = pair(T.coT, O.coT, 2187, S.coCoord(I, a), S.coCoord(I, 0), mv); if(!c) continue;
+    const b = pair(T.cbT, O.cbT, 495, S.combCoord(I, a), S.combCoord(I, 0), mv); if(!b) continue;
+    const inv = m => { const r = new Int32Array(m.length); m.forEach((y, x) => { r[y] = x; }); return r; };
+    return (SYM_MAP[a] = { e, c, b, mv, ie: inv(e), ic: inv(c), ib: inv(b) });
+  }
+  return (SYM_MAP[a] = null);
+}
+// do axis a's goals on one coordinate pair (wA, wB) correspond to axis 0's?
+function sameSeeds(M, wA, wB, seeds, seeds0){
+  const nB = wB === 'b' ? 495 : 2187, mA = M[wA], mB = M[wB], s0 = new Set(seeds0), im = new Set();
+  for(const x of seeds){ const A = (x / nB) | 0, y = mA[A] * nB + mB[x - A * nB]; if(!s0.has(y)) return false; im.add(y); }
+  return im.size === s0.size;
+}
+// axis a's own copy of one of axis 0's pair tables
+function pairFrom0(M, wA, wB, tab0){
+  const Z = { e: 2048, c: 2187, b: 495 }, nA = Z[wA], nB = Z[wB], mA = M[wA], mB = M[wB], t = new Uint8Array(nA * nB);
+  for(let A = 0, x = 0; A < nA; A++){ const r = mA[A] * nB; for(let B = 0; B < nB; B++, x++) t[x] = tab0[r + mB[B]]; }
+  return t;
 }
 
 // A pseudo DR is one RLUD-style quadruple away from a real DR.  In coordinates the whole
@@ -2995,7 +3276,8 @@ function prune(a, goal, side){
   // is told apart by feClass at emission), so they are built once and only `want` differs
   if(goal === 'fe2s' || goal === 'fe3s'){
     const b = prune(a, 'fe1s');
-    return (PT[key] = { ...b, kind: goal, want: goal === 'fe2s' ? 'DR-2s' : 'DR-3s' });
+    const { p1, p2, p3, ...o } = Object.getOwnPropertyDescriptors(b), t = { ...Object.defineProperties({}, o) };
+    return (PT[key] = pairGet({ ...t, kind: goal, want: goal === 'fe2s' ? 'DR-2s' : 'DR-3s' }));
   }
   const { eoT, coT, cbT } = tables(a);
   const I = C.initState();
@@ -3042,15 +3324,26 @@ function prune(a, goal, side){
     for(const g of drXsGoal(a, +goal.slice(2, -1))) goals.add(g.join(','));
   else if(goal.startsWith('0c'))
     for(const g of zeroCGoal(a, +goal.slice(2, -1))) goals.add(g.join(','));
-  const p = { p1: bfsPair(2048, 2187, eoT, coT, s1),
-              p2: bfsPair(2048, 495,  eoT, cbT, s2),
-              p3: bfsPair(2187, 495,  coT, cbT, s3),
+  const p0 = a ? prune(0, goal) : null;
+  // Axes 1 and 2 use axis 0's tables when their goals correspond (base, sym: see scanFast);
+  // their own copies are only made for the few passes that ask for them
+  const M = p0 && symMap(a), sym = M && sameSeeds(M, 'e', 'c', s1, p0.s1) && sameSeeds(M, 'e', 'b', s2, p0.s2)
+    && sameSeeds(M, 'c', 'b', s3, p0.s3) && goals.size === p0.goals.size
+    && [...goals].every(g => { const v = g.split(',').map(Number); return v.length !== 3 || p0.goals.has(M.e[v[0]] + ',' + M.c[v[1]] + ',' + M.b[v[2]]); }) ? M : null;
+  const lazy = make => { let t = null; return () => t || (t = make()); };
+  const t1 = lazy(() => sym ? pairFrom0(sym, 'e', 'c', p0.p1) : bfsPair(2048, 2187, eoT, coT, s1)),
+        t2 = lazy(() => sym ? pairFrom0(sym, 'e', 'b', p0.p2) : bfsPair(2048, 495,  eoT, cbT, s2)),
+        t3 = lazy(() => sym ? pairFrom0(sym, 'c', 'b', p0.p3) : bfsPair(2187, 495,  coT, cbT, s3));
+  if(!sym){ t1(); t2(); t3(); }
+  const p = { t1, t2, t3, s1, s2, s3, near: undefined, sym, base: sym ? p0 : null,
               goals, flipSet, co0: c0, cb0: b0, kind: goal,
               want: goal === 'fe1s' ? 'DR-1s' : goal === 'fe2s' ? 'DR-2s'
                   : goal === 'fe3s' ? 'DR-3s' : null,
               exact: goals.size > 0 };
+  pairGet(p);
   PT[key] = p; return p;
 }
+function pairGet(p){ for(const i of [1, 2, 3]) Object.defineProperty(p, 'p' + i, { get: p['t' + i], configurable: true }); return p; }
 const atGoal = (p, e, c, b, e2) => {
   if(p.kind === 'pseudo') return p.goals.has(e + ',' + c + ',' + b);
   if(p.kind === 'DR') return p.goals.has(e + ',' + c + ',' + b);
@@ -3280,7 +3573,169 @@ function efMove(tb, tq, n, k){
   if(AXIS[k] !== tb.ax && tb.r + n <= tb.R) return 0;
   return tb.noTrig ? -1 : 1;
 }
+// ---- the plain scan ----------------------------------------------------------------
+// Every coordinate state within a few moves of the goal, with its exact distance: the three
+// pair tables only bound it, so near the goal most of what they let through is a dead end.
+// Levels are added while they stay small (NEAR_MAX states), and the level after the last one
+// is kept as one bit a state (a hash, so a set bit may be another state's: then the walk
+// just goes on).  Only cuts branches without a solution.
+const NEAR_MAX = 200000, NEAR_BITS = 20, NB_BITS = 25;
+function nearOf(a, p){
+  if(p.near !== undefined) return p.near;
+  if(!p.exact || (p.kind.startsWith('dr') && p.kind.endsWith('s'))) return (p.near = null);
+  const T = flatT(a), M = (1 << NEAR_BITS) - 1, K = new Uint32Array(M + 1), V = new Uint8Array(M + 1).fill(255);
+  const add = (k, d) => { let i = Math.imul(k, 0x9E3779B1) >>> (32 - NEAR_BITS);
+    while(V[i] !== 255){ if(K[i] === k) return false; i = (i + 1) & M; } K[i] = k; V[i] = d; return true; };
+  let fr = [], n = 0;
+  for(const g of p.goals){ const [e, c, b] = g.split(',').map(Number), k = (e * 2187 + c) * 495 + b; if(add(k, 0)){ fr.push(k); n++; } }
+  let R = 0, bits = null;
+  const each = f => { for(let i = 0; i < fr.length; i++){ const k = fr[i], b = k % 495, ec = (k - b) / 495, c = ec % 2187, e = (ec - c) / 2187;
+    const e0 = e * NM, c0 = c * NM, b0 = b * NM;
+    for(let m = 0; m < NM; m++) f((T.eo[e0 + m] * 2187 + T.co[c0 + m]) * 495 + T.cb[b0 + m]); } };
+  while(n + fr.length * 13 < NEAR_MAX * 1.5 && n < NEAR_MAX && fr.length){
+    const nx = []; R++; each(k => { if(add(k, R)) nx.push(k); }); n += nx.length; fr = nx; }
+  if(fr.length < 500000){ bits = new Uint32Array(1 << (NB_BITS - 5));
+    const set = k => { const h = Math.imul(k, 0x85EBCA6B) >>> (32 - NB_BITS); bits[h >>> 5] |= 1 << (h & 31); };
+    for(let i = 0; i <= M; i++) if(V[i] !== 255) set(K[i]);
+    each(set); }
+  return (p.near = { R, K, V, M, bits });
+}
+const FLAT_T = {};
+function flatT(a){
+  if(FLAT_T[a]) return FLAT_T[a];
+  const { eoT, coT, cbT } = tables(a);
+  return (FLAT_T[a] = { eo: flatMoves(eoT, 2048), co: flatMoves(coT, 2187), cb: flatMoves(cbT, 495) });
+}
+const FLAT_S = {};
+function flatSym(a){
+  if(FLAT_S[a]) return FLAT_S[a];
+  const { eoT, coT, cbT } = tables(0), mv = SYM_MAP[a].mv, pick = t => mv.map(k => t[k]);
+  return (FLAT_S[a] = { eo: flatMoves(pick(eoT), 2048), co: flatMoves(pick(coT), 2187), cb: flatMoves(pick(cbT), 495) });
+}
+// the moves that may follow a move of face f (6: none), without quarter turns on axis ban
+const NEXT_MV = {};
+function nextMoves(ban){
+  const key = ban >= 0 ? ban : -1;
+  if(NEXT_MV[key]) return NEXT_MV[key];
+  const out = [];
+  for(let f = 0; f <= 6; f++){ const lf = 'UDRLFB'[f] || '', L = [];
+    for(let k = 0; k < NM; k++){ const fc = FACE[k];
+      if(fc === lf || (OPP[lf] === fc && fc > lf)) continue;
+      if(key >= 0 && AMT[k] !== 2 && AXIS[k] === key) continue;
+      L.push(k); }
+    out.push(Int32Array.from(L)); }
+  return (NEXT_MV[key] = out);
+}
+const FNUM = FACE.map(f => FIDX[f]);
+// scanSide / scanFrom without a corner gate, an EO gate or a tail ban, on numbers only; the
+// same walk in the same order, so the same hits.  e0, c0, b0: the start's coordinates;
+// getSt: its cube state, asked for at the first hit.
+function scanFast(a, p, maxLen, e0, c0, b0, getSt, onHit, seed, ban, pr){
+  // an axis that uses axis 0's tables is walked in axis 0's coordinates: only the start is
+  // renamed (and a hit's coordinates back), and T gives each move under its own number
+  const sym = p.sym, q0 = p.base || p, { p1, p2, p3 } = q0;
+  const T = sym ? flatSym(a) : flatT(a), eo = T.eo, co = T.co, cb = T.cb;
+  if(sym){ e0 = sym.e[e0]; c0 = sym.c[c0]; b0 = sym.b[b0]; }
+  if(maxLen <= 0 || p1[e0 * 2187 + c0] > maxLen || p2[e0 * 495 + b0] > maxLen || p3[c0 * 495 + b0] > maxLen) return;
+  const N = nearOf(p.base ? 0 : a, q0), R = N ? N.R : -1, K = N && N.K, V = N && N.V, M = N && N.M, bits = N && N.bits;
+  const near = k => { let i = Math.imul(k, 0x9E3779B1) >>> (32 - NEAR_BITS);
+    for(;;){ const v = V[i]; if(v === 255) return 99; if(K[i] === k) return v; i = (i + 1) & M; } };
+  const far = (e, c, b, r) => {               // more than r moves away for sure
+    if(r <= R) return near((e * 2187 + c) * 495 + b) > r;
+    if(r === R + 1 && bits){ const h = Math.imul((e * 2187 + c) * 495 + b, 0x85EBCA6B) >>> (32 - NB_BITS); return (bits[h >>> 5] >>> (h & 31) & 1) === 0; }
+    return false; };
+  if(N && far(e0, c0, b0, maxLen)) return;
+  const path = new Int32Array(maxLen), pk = [0, 0], nxt = nextMoves(ban == null ? -1 : ban), fe = p.kind.startsWith('fe');
+  let st0 = null;
+  const hit = (k, n, e, c, b) => {
+    const seq = []; for(let i = 0; i < n; i++) seq.push(MOVES[path[i]]);
+    const node = HIT_NODE || p.want || p.kind !== 'DR' ? C.applySeq(st0 || (st0 = getSt()), seq) : null;
+    if(p.want && feClass(node, a) !== p.want) return false;
+    const dup = n >= 2 && AMT[path[n - 2]] === 2 && OPP[FACE[path[n - 2]]] === FACE[k];
+    if(endOK(p, a, k, node) && !dup){ if(sym) onHit(seq, sym.ie[e], sym.ic[c], sym.ib[b], node); else onHit(seq, e, c, b, node); }
+    return true;
+  };
+  const dfs = (e, c, b, rem, dep, L) => {
+    const r = rem - 1, e1 = e * NM, c1 = c * NM, b1 = b * NM;
+    for(let i = 0; i < L.length; i++){
+      const k = L[i], ne = eo[e1 + k], nc = co[c1 + k], nb = cb[b1 + k];
+      const x = p3[nc * 495 + nb];
+      if(x <= r){ const y = p1[ne * 2187 + nc]; if(y <= r){ const z = p2[ne * 495 + nb]; if(z <= r){
+        path[dep] = k;
+        if(pr && dep < 2) pk[dep] = k;
+        if(!((x | y | z) === 0 && (fe || (N ? near((ne * 2187 + nc) * 495 + nb) === 0 : atGoal(q0, ne, nc, nb, 0))) && hit(k, dep + 1, ne, nc, nb))
+           && r > 0 && !(N && far(ne, nc, nb, r))) dfs(ne, nc, nb, r, dep + 1, nxt[FNUM[k]]);
+      } } }
+      if(pr && dep < 2){ pk[dep] = k; prSet(prTree(pk, dep, k)); }
+    }
+  };
+  let L0 = nxt[6];
+  // a continued sequence: its last block's faces are used up
+  if(seed) L0 = nxt[FIDX[seed.lf]].filter(k => !(AXIS[k] === seed.lax && (seed.used & (1 << FNUM[k]))));
+  dfs(e0, c0, b0, maxLen, 0, L0);
+  if(pr) prSet(1);
+}
+const isPlain = (p, gate, eoG, ban) => !gate && !eoG && (ban == null || typeof ban === 'number')
+  && !(p.kind.startsWith('dr') && p.kind.endsWith('s'));
+// the prefix side of scanSwitch in the same plain case: the states before the switch are
+// walked in place, and the coordinates of the inverse are read off them directly
+const COMB12 = {};
+function combMask(){                          // 12-bit set of slots -> the slice coordinate
+  if(COMB12.t) return COMB12.t;
+  const t = new Int16Array(4096).fill(-1);
+  for(const L of COMB_LIST){ const s = { ep: new Int8Array(12) }; let i = 0, j = 0;
+    const sl = C.SLICE[0], ot = [...Array(12).keys()].filter(x => !C.IN_SLICE[0][x]);
+    for(let q = 0; q < 12; q++) s.ep[q] = L.includes(q) ? sl[i++] : ot[j++];
+    t[L.reduce((v, x) => v | 1 << x, 0)] = S.combCoord(s, 0); }
+  return (COMB12.t = t);
+}
+const W3 = [1, 3, 9, 27, 81, 243, 729, 0];
+let MVN = null;                               // the moves as arrays: sources, twists, flips
+function mvNum(){ return MVN || (MVN = MOVES.map(m => ({ es: C.EPERM[m], cs: C.CPERM[m], ct: C.CTW[m], fl: C.EFLIP[m] }))); }
+function switchFast(X, a, pOther, maxLen, onHit, cap, pr){
+  const { p1, p2, p3 } = pOther.base || pOther, Y = pOther.sym, r = eoRef(a), CM = combMask(), MV = mvNum(), sl = C.SLICE[a], ID = C.IDX[a], pse = pOther.kind === 'pseudo';
+  const lev = []; for(let i = 0; i <= Math.max(cap, 0); i++) lev.push({ ep: new Int8Array(12), eo: new Int8Array(12), cp: new Int8Array(8), co: new Int8Array(8) });
+  for(let q = 0; q < 12; q++){ lev[0].ep[q] = X.ep[q]; lev[0].eo[q] = X.eo[r][q]; }
+  for(let q = 0; q < 8; q++){ lev[0].cp[q] = X.cp[q]; lev[0].co[q] = X.co[q]; }
+  const pre = [], pk = [0, 0], nxt = nextMoves(-1);
+  const okEnd = MOVES.map((m, k) => pse ? AMT[k] === 1 : canEnd(a, k));
+  const rec = (used, L) => {
+    const s = lev[used];
+    if(used > 0){
+      const k = pre[used - 1], rest = maxLen - used;
+      if(rest > 0 && okEnd[k] && !(used >= 2 && AMT[pre[used - 2]] === 2 && OPP[FACE[pre[used - 2]]] === FACE[k])){
+        let e = 0, c = 0, m = 0;
+        for(let q = 0; q < 12; q++) if(s.eo[q] && s.ep[q] < 11) e |= 1 << (10 - s.ep[q]);
+        for(let q = 0; q < 8; q++){ const w = s.cp[q]; if(w < 7) c += W3[w] * ((ID[q] - s.co[q] - ID[w] + 9) % 3); }
+        for(let q = 0; q < 4; q++) m |= 1 << s.ep[sl[q]];
+        const b = CM[m];
+        const e1 = Y ? Y.e[e] : e, c1 = Y ? Y.c[c] : c, b1 = Y ? Y.b[b] : b;
+        if(p3[c1 * 495 + b1] <= rest && p1[e1 * 2187 + c1] <= rest && p2[e1 * 495 + b1] <= rest){
+          const seq = pre.map(x => MOVES[x]);
+          scanFast(a, pOther, rest, e, c, b, () => S.invert(C.applySeq(X, seq)),
+            (post, e2, c2, b2, node) => onHit(post, seq.slice(), [e2, c2, b2], node), null, null, false);
+        }
+      }
+    }
+    if(used >= cap) return;
+    const leaf = used + 1 >= cap, t = lev[used + 1];
+    for(let i = 0; i < L.length; i++){
+      const k = L[i]; if(leaf && !okEnd[k]) continue;
+      const { es, cs, ct } = MV[k], fl = MV[k].fl[r];
+      for(let q = 0; q < 12; q++){ const w = es[q]; t.ep[q] = s.ep[w]; t.eo[q] = s.eo[w] ^ fl[q]; }
+      for(let q = 0; q < 8; q++){ const w = cs[q]; t.cp[q] = s.cp[w]; t.co[q] = (s.co[w] + ct[q]) % 3; }
+      pre.push(k); if(pr && used <= 1) pk[used] = k;
+      rec(used + 1, nxt[FNUM[k]]);
+      pre.pop();
+      if(pr && used <= 1) prSet(prTree(pk, used, k));
+    }
+  };
+  rec(0, nxt[6]);
+  if(pr) prSet(1);
+}
 function scanSide(st, a, p, maxLen, onHit, gate, eoG, seed, ban, pr){
+  if(isPlain(p, gate, eoG, ban))
+    return scanFast(a, p, maxLen, eoIndex(st, a), S.coCoord(st, a), S.combCoord(st, a), () => st, onHit, seed, ban, pr);
   const st0 = st;
   const pk = [0, 0];
   const { eoT, eoT2, coT, cbT } = tables(a);
@@ -3364,6 +3819,8 @@ function eoIndexOf(s, a){ return eoIndex(s, a); }
 
 
 function scanFrom(st, a, p, maxLen, onHit, gate, eoG, seed, ban){
+  if(isPlain(p, gate, eoG, ban))
+    return scanFast(a, p, maxLen, eoIndex(st, a), S.coCoord(st, a), S.combCoord(st, a), () => st, onHit, seed, ban, false);
   const st0 = st;
   const { eoT, eoT2, coT, cbT } = tables(a);
   const h = hOf(p);
@@ -3447,6 +3904,8 @@ function scanFrom(st, a, p, maxLen, onHit, gate, eoG, seed, ban){
 // half the length and the Xi-side scan only strictly shorter ones; together they still
 // cover every split exactly once, and the long-prefix trees are never walked.
 function scanSwitch(X, a, p, pOther, maxLen, onHit, gate, eoG, seed, ban, seedOther, preMax, pr){
+  if(isPlain(pOther, gate, eoG, ban) && ban == null && !seed && !seedOther && preMax != null)
+    return switchFast(X, a, pOther, maxLen, onHit, Math.min(maxLen - 1, preMax), pr);
   const pk = [0, 0];
   const h = hOf(pOther);
   const hs = s => h(eoIndex(s, a), S.coCoord(s, a), S.combCoord(s, a));
@@ -4317,7 +4776,13 @@ function rotateStage(seq, ax, upto){
 }
 // spelling -> trigger groups it belongs to, for the enabled set (cached like triggerSet)
 const GROUP_CACHE = {};
+const GROUP_OF = new WeakMap();                // the same by the settings' own array
 function triggerGroups(enabled){
+  let m = enabled && GROUP_OF.get(enabled);
+  if(!m){ m = triggerGroupsOf(enabled); if(enabled) GROUP_OF.set(enabled, m); }
+  return m;
+}
+function triggerGroupsOf(enabled){
   const key = enabled ? enabled.map(x => x ? 1 : 0).join('') : 'all';
   if(GROUP_CACHE[key]) return GROUP_CACHE[key];
   const map = new Map();
@@ -4503,6 +4968,41 @@ function trigKeepsEO(T, side, x){
   if(v === undefined) TRIG_EO.set(k, v = C.eoSolved(C.applySeq(C.initState(), side ? T : C.invertSeq(T)), x));
   return v;
 }
+// The cube at a cut of a solution: the first i normal moves and the first j inverse moves
+// done.  Reading a list asks for the same beginnings over and over (rows share them, and
+// each row is read in several ways), so the states are kept along two trees of moves, one
+// from the scramble and one from solved, with the cuts of both sides next to them.  What it
+// gives is shared: never written to.  Dropped when the scramble changes or it grows large.
+const CUT = { x: null, key: '', n: 0, a: null, b: null, m: new Map(), wa: new Map() }, CUT_MAX = 20000;
+const MOVE_NO = Object.fromEntries(MOVES.map((m, k) => [m, k]));
+function cutReset(){ CUT.x = null; CUT.key = ''; CUT.n = 0; CUT.a = CUT.b = null; CUT.m = new Map(); CUT.wa = new Map(); }
+function cutKey(X0, nm, i, im, j){
+  if(CUT.x !== X0 || CUT.n > CUT_MAX){
+    const k = stateKey(X0);
+    if(k !== CUT.key || CUT.n > CUT_MAX){ cutReset(); CUT.key = k;
+      CUT.a = { id: 0, st: X0, ch: [] }; CUT.b = { id: 0, st: C.initState(), ch: [], inv: null }; }
+    CUT.x = X0;
+  }
+  const down = (t, seq, n) => { for(let q = 0; q < n && q < seq.length; q++){ const k = MOVE_NO[seq[q]];
+    t = t.ch[k] || (t.ch[k] = { id: ++CUT.n, st: C.applyMove(t.st, seq[q]), ch: [], inv: null }); } return t; };
+  CUT.p = down(CUT.a, nm, i); CUT.q = down(CUT.b, im, j);
+  return CUT.p.id * 1048576 + CUT.q.id;
+}
+function cutState(X0, nm, i, im, j){
+  const k = cutKey(X0, nm, i, im, j), p = CUT.p, q = CUT.q;
+  if(q === CUT.b) return p.st;
+  let v = CUT.m.get(k);
+  if(!v){ v = S.compose(q.inv || (q.inv = S.invert(q.st)), p.st); CUT.n++; CUT.m.set(k, v); }
+  return v;
+}
+// is that cube in wrong-axis EO for DR axis d, on either side's frame?
+function cutWA(X0, nm, i, im, j, d){
+  const k = cutKey(X0, nm, i, im, j) * 3 + d;
+  let v = CUT.wa.get(k);
+  if(v === undefined){ const s = cutState(X0, nm, i, im, j);
+    CUT.wa.set(k, v = W.isWAEO(s, d) || W.isWAEO(S.invert(s), d)); }
+  return v;
+}
 function stages(nm, im, drAxis, trg, X0, waTrg){
   const perp = [0, 1, 2].filter(a => a !== drAxis);
   // only a half turn ON THE SAME AXIS can be pushed out of a stage (D' R2 L is a
@@ -4523,8 +5023,7 @@ function stages(nm, im, drAxis, trg, X0, waTrg){
     return 0;
   };
   const stAt = X0 ? (i, j) =>
-    S.compose(S.invert(C.applySeq(C.initState(), im.slice(0, j))),
-              C.applySeq(X0, nm.slice(0, i))) : null;
+    cutState(X0, nm, i, im, j) : null;
   const cls = (p) => { const m = C.drm(stAt(p[0], p[1]), drAxis); return m.c + 'c' + m.e + 'e'; };
 
   const eo = {}, eoPos = {}, eoHas = {};
@@ -4596,8 +5095,7 @@ function stages(nm, im, drAxis, trg, X0, waTrg){
   // quarter turn on the DR axis before the cut.
   const waOK = (p) => {
     if(!X0) return true;
-    const s = stAt(p[0], p[1]);
-    return W.isWAEO(s, drAxis) || W.isWAEO(S.invert(s), drAxis);
+    return cutWA(X0, nm, p[0], im, p[1], drAxis);
   };
   const waCands = [];
   for(const side of [0, 1]){
@@ -4809,8 +5307,7 @@ function routeAs(nm, im, drAxis, lim, X0){
     const perp2 = [0, 1, 2].filter(x => x !== drAxis);
     const total = nm.length + im.length;
     const stateAt = (i, j) =>
-      S.compose(S.invert(C.applySeq(C.initState(), im.slice(0, j))),
-                C.applySeq(X0, nm.slice(0, i)));
+      cutState(X0, nm, i, im, j);
     // The trigger sits at the end; between the RZP and the trigger only DR moves may
     // appear, so the RZP is the last quarter turn off the DR axis before the trigger.
     // Try each trigger length and keep the first whose label pair names a table row - a
@@ -4898,8 +5395,7 @@ function routeAs(nm, im, drAxis, lim, X0){
   // EO was already there (0 moves).  Every axis is tried, cheapest EO first, ties FB -> RL
   // -> UD, and the EO boundary is checked on the cube.
   const eoOK = (v, p, x) => !X0 || C.eoSolved(
-    S.compose(S.invert(C.applySeq(C.initState(), v.im.slice(0, p[1]))),
-              C.applySeq(X0, v.nm.slice(0, p[0]))), x);
+    cutState(X0, v.nm, p[0], v.im, p[1]), x);
   const forAxis = (ax, cut) => {
     const nm2 = rotateStage(nm, ax, cut ? cut[0] : undefined);
     const im2 = rotateStage(im, ax, cut ? cut[1] : undefined);
@@ -4909,8 +5405,7 @@ function routeAs(nm, im, drAxis, lim, X0){
   // the class the cube shows at a boundary (null without the scramble state)
   const clsAt = (v, p) => {
     if(!X0) return null;
-    const s = S.compose(S.invert(C.applySeq(C.initState(), v.im.slice(0, p[1]))),
-                        C.applySeq(X0, v.nm.slice(0, p[0])));
+    const s = cutState(X0, v.nm, p[0], v.im, p[1]);
     const m = C.drm(s, drAxis);
     return m.c + 'c' + m.e + 'e';
   };
@@ -4946,7 +5441,7 @@ function routeAs(nm, im, drAxis, lim, X0){
       const ap = [Math.max(ep[0], lq(nm2, drAxis)), Math.max(ep[1], lq(im2, drAxis))], at = ap[0] + ap[1];
       if(!(L.arStep !== false ? at - e2 <= (L.arS ?? 2) : at <= (L.arMax ?? 6))) continue;
       if(!drFits(at, 'ar') || !arOK(ep, ap) || !oneSided(ap, [nm2.length, im2.length])) continue;
-      const sA = S.compose(S.invert(C.applySeq(C.initState(), im2.slice(0, ap[1]))), C.applySeq(X0, nm2.slice(0, ap[0])));
+      const sA = cutState(X0, nm2, ap[0], im2, ap[1]);
       const a = C.arm(sA, drAxis, 3 - drAxis - x);
       if(a.c || a.e || !C.eoSolved(sA, x)) continue;
       if(!best || e2 < best.eo || (e2 === best.eo && (at < best.mid || (at === best.mid && x > best.eoAxis))))
@@ -5004,8 +5499,7 @@ function routeAs(nm, im, drAxis, lim, X0){
                      : (ep[0] && !ep[1]) ? 0 : (ep[1] && !ep[0]) ? 1 : null;
         const drSide = c2.side ? 1 : 0;
         if(rzSide !== null && rzSide !== drSide){
-          const sN = S.compose(S.invert(C.applySeq(C.initState(), v.im.slice(0, mp[1]))),
-                               C.applySeq(X0, v.nm.slice(0, mp[0])));
+          const sN = cutState(X0, v.nm, mp[0], v.im, mp[1]);
           const sw = drSide ? S.invert(sN) : sN;
           if(L.armMode === 'custom' && !L.__armSet) L.__armSet = new Set(L.armSet || []);
           // a class set to always / never switch, whatever its ARM and pairs (L.armForce)
@@ -5099,8 +5593,7 @@ function describe(nm, im, drAxis, lim, htr, X0){
   // read it from.
   const drmAt = (mp) => {
     if(!X0) return null;
-    const st = S.compose(S.invert(C.applySeq(C.initState(), IM.slice(0, mp[1]))),
-                         C.applySeq(X0, NM.slice(0, mp[0])));
+    const st = cutState(X0, NM, mp[0], IM, mp[1]);
     const m = C.drm(st, drAxis);
     return 'DR-' + m.c + 'c' + m.e + 'e';
   };
@@ -5230,12 +5723,13 @@ function psFrame(a, Labs){
   const gen = C.parseScramble(PSEUDO_GEN[L]);
   const g = a === 0 ? gen : rotGen(gen, a);
   // target coordinate -> the bridges that turn a state with that coordinate into a DR
-  const target = new Map();
+  const target = new Map(), br = [];
   for(let mask = 0; mask < (1 << g.length); mask++){
     const v = g.map((m, i) => (mask >> i & 1) ? C.invertSeq([m])[0] : m);
-    const k = coordOf(C.applySeq(C.initState(), v), a).join(',');
+    const [te, tc, tb] = coordOf(C.applySeq(C.initState(), v), a), k = (te * 2187 + tc) * 495 + tb;
     if(!target.has(k)) target.set(k, []);
-    target.get(k).push(C.invertSeq(v));
+    const seq = C.invertSeq(v), q = C.applySeq(C.initState(), seq);
+    target.get(k).push(br.length); br.push({ seq, cp: q.cp, ep: q.ep });
   }
   const mvIdx = mv.map(m => MOVES.indexOf(m));
   // distance to the nearest bridge target on two coordinate pairs, under G_L only
@@ -5249,17 +5743,10 @@ function psFrame(a, Labs){
         if(d[y] === 255){ d[y] = nd; q[t++] = y; } } }
     return d;
   };
-  const tg = [...target.keys()].map(x => x.split(',').map(Number));
+  const tg = [...target.keys()].map(x => { const b = x % 495, ec = (x - b) / 495, c = ec % 2187; return [(ec - c) / 2187, c, b]; });
   const EB = bfs(2048, 495, eoT, cbT, tg.map(([e, , b]) => e * 495 + b));
   const CB = bfs(2187, 495, coT, cbT, tg.map(([, c, b]) => c * 495 + b));
-  return (PS_FRAME[key] = { mvIdx, target, EB, CB });
-}
-const BRIDGE_ST = new Map();
-function bridgeState(q){
-  const k = q.join(' ');
-  let v = BRIDGE_ST.get(k);
-  if(!v){ v = C.applySeq(C.initState(), q); BRIDGE_ST.set(k, v); }
-  return v;
+  return (PS_FRAME[key] = { mvIdx, target, EB, CB, br });
 }
 // shortest finish from a pseudo DR state, the first part searched up to K moves.
 // capF is the longest finish worth finding (a shorter route already exists otherwise).
@@ -5298,47 +5785,74 @@ function psTailB(hf, nm, im){
   return { lin, finText: fw.finText, htrText: fw.htrText, restText: fw.restText, before,
            htrMoves: hf.brk ? 0 : atHTR - before };
 }
+// The corners alone settle most bridges: the corner permutation of the walk's state is kept
+// as a number (its moves: CP18), and for each bridge a table gives, for that number, the
+// least finish its corners allow in the DR frame.
+let CP18 = null; const RHO_IX = {};
+function cp18(){
+  if(CP18) return CP18;
+  const MV = mvNum(), t = new Uint16Array(40320 * NM), q = new Int8Array(8);
+  for(let i = 0; i < 40320; i++){ const p = H.indexPerm(i);
+    for(let k = 0; k < NM; k++){ const cs = MV[k].cs; for(let x = 0; x < 8; x++) q[x] = p[cs[x]]; t[i * NM + k] = H.permIndex(q); } }
+  return (CP18 = t);
+}
+function bridgeMin(q, a){
+  if(q.mn) return q.mn;
+  const T = cp18(), mn = new Uint8Array(40320), ks = q.seq.map(m => MOVE_NO[m]);
+  let R = RHO_IX[a];
+  if(!R){ R = RHO_IX[a] = new Uint8Array(40320); const pm = S.cornerMin(), ep = Int8Array.from({ length: 12 }, (_, x) => x);
+    for(let i = 0; i < 40320; i++) R[i] = pm[H.permIndex(S.toDomino({ cp: H.indexPerm(i), ep }, a).cp)]; }
+  for(let i = 0; i < 40320; i++){ let x = i; for(let j = 0; j < ks.length; j++) x = T[x * NM + ks[j]]; mn[i] = R[x]; }
+  return (q.mn = mn);
+}
 function psFinish(node, a, Labs, K, capF, qt){
-  const { mvIdx, target, EB, CB } = psFrame(a, Labs);
-  const { eoT, coT, cbT } = tables(a);
+  const { mvIdx, target, EB, CB, br } = psFrame(a, Labs), T = flatT(a), MV = mvNum(), n = mvIdx.length;
   const [e0, c0, b0] = coordOf(node, a);
-  const OPPF = { U:'D', D:'U', R:'L', L:'R', F:'B', B:'F' };
   const cand = [], seen = new Set(), path = [];
-  // The full state is carried along the walk (one move per step) and each bridge is
-  // applied as one precomputed permutation, instead of replaying path + bridge from the
-  // start for every hit - the hits run to about a million per scramble.
-  const addHit = (st, qs) => {
-    for(const q of qs){
-      const raw = path.length + q.length;
-      if(raw > capF) continue;
-      // coordinates first; the state is only built for a hit that is kept
-      const br = bridgeState(q);
-      const [cpi, uei, sei, lb] = S.dominoCoordsOf(st, br, a);
-      if(raw + lb > capF) continue;
-      const k = cpi + ',' + uei + ',' + sei + '|' + raw;
+  // the cube along the walk, corner and edge places only, one row a level, and each bridge
+  // as one precomputed permutation: the hits run to about a million per scramble
+  const lev = []; for(let i = 0; i <= K; i++) lev.push({ cp: new Int8Array(8), ep: new Int8Array(12) });
+  lev[0].cp.set(node.cp); lev[0].ep.set(node.ep);
+  const co3 = [0, 0, 0, 0], CT = cp18();
+  const addHit = (s, list, ci) => {
+    for(let i = 0; i < list.length; i++){
+      const q = br[list[i]], raw = path.length + q.seq.length;
+      if(raw > capF || (q.mn || bridgeMin(q, a))[ci] > capF - raw) continue;
+      const lb = S.dominoCoordsIn(s, q, a, capF - raw, co3);
+      if(lb < 0) continue;
+      const k = ((co3[0] * 40320 + co3[1]) * 24 + co3[2]) * 64 + raw;
       if(seen.has(k)) continue;
       seen.add(k);
-      cand.push({ p1: path.concat(q), n0: path.length, dom: S.toDomino(S.compose(st, br), a), lb, raw });
+      cand.push({ p1: path.concat(list[i]), n0: path.length, a: co3[0], b: co3[1], c: co3[2], lb, raw });
     }
   };
-  const dfs = (st, e, c, b, rem, lf) => {
-    const qs = target.get(e + ',' + c + ',' + b);
-    if(qs) addHit(st, qs);
-    if(rem === 0 || Math.max(EB[e * 495 + b], CB[c * 495 + b]) > rem) return;
-    for(const i of mvIdx){
-      const f = MOVES[i][0];
-      if(f === lf || (OPPF[lf] === f && f > lf)) continue;
-      path.push(MOVES[i]);
-      dfs(C.applyMove(st, MOVES[i]), eoT[i][e], coT[i][c], cbT[i][b], rem - 1, f);
+  const dfs = (e, c, b, rem, lf, ci) => {
+    const s = lev[path.length], list = target.get((e * 2187 + c) * 495 + b);
+    if(list) addHit(s, list, ci);
+    if(rem === 0 || EB[e * 495 + b] > rem || CB[c * 495 + b] > rem) return;
+    const t = lev[path.length + 1];
+    for(let i = 0; i < n; i++){
+      const m = mvIdx[i], f = FACE[m];
+      if(f === lf || (OPP[lf] === f && f > lf)) continue;
+      const ne = T.eo[e * NM + m], nc = T.co[c * NM + m], nb = T.cb[b * NM + m];
+      // nothing to do there: no bridge from the state, and none in reach
+      if((rem === 1 || EB[ne * 495 + nb] > rem - 1 || CB[nc * 495 + nb] > rem - 1) && !target.has((ne * 2187 + nc) * 495 + nb)) continue;
+      const cs = MV[m].cs, es = MV[m].es;
+      for(let q = 0; q < 8; q++) t.cp[q] = s.cp[cs[q]];
+      for(let q = 0; q < 12; q++) t.ep[q] = s.ep[es[q]];
+      path.push(m);
+      dfs(ne, nc, nb, rem - 1, f, CT[ci * NM + m]);
       path.pop();
     }
   };
-  dfs(node, e0, c0, b0, K, '');
+  dfs(e0, c0, b0, K, '', H.permIndex(node.cp));
   if(!cand.length) return null;
+  // (a candidate's moves: the walk's, then its bridge's)
+  const movesOf = x => x.p1.slice(0, x.n0).map(k => MOVES[k]).concat(br[x.p1[x.n0]].seq);
   // from the pseudo DR: its own subset's limit, less the quarter turns of the pseudo DR's
   // moves before the layer turns (on the layer axis; the layer turns are not counted)
   const capT = qt && qt.__from ? qtCapType(htrOf(node, a), qt) : null;
-  const qcOf = x => capT != null ? capT - qtAx(x.p1.slice(0, x.n0), Labs) : S.qtCap(x.dom, qt);
+  const qcOf = x => capT != null ? capT - qtAx(x.p1.slice(0, x.n0).map(k => MOVES[k]), Labs) : S.qtCapC(x.a, x.b, qt);
   let lo = Infinity;
   for(const x of cand) if(x.raw + x.lb < lo) lo = x.raw + x.lb;
   for(let T = lo; T <= capF; T++){
@@ -5347,13 +5861,15 @@ function psFinish(node, a, Labs, K, capF, qt){
       if(x.raw + x.lb > T) continue;
       // every candidate was already tried at each smaller T it qualified for, so only the
       // one new depth is searched (not all depths again, as a plain cap would)
-      const qc = qcOf(x);
+      const qc = x.qc !== undefined ? x.qc : (x.qc = qcOf(x));
       if(qc < 0) continue;
-      const r = S.solveFinish(x.dom, 1, T - x.raw, T - x.raw, qc);
+      // (first whether there is a finish that long at all: those lengths are kept)
+      if(S.finLenC(x.a, x.b, x.c, T - x.raw, qc) < 0) continue;
+      const r = S.solveFinishC(x.a, x.b, x.c, 1, T - x.raw, T - x.raw, qc);
       if(r.len < 0) continue;
       const fin = S.fromDomino(r.sols[0], a);
       if(!best || x.raw + r.len < best.len)
-        best = { len: x.raw + r.len, toDR: x.p1, fin, drAxis: a, qcap: qc };
+        best = { len: x.raw + r.len, toDR: movesOf(x), fin, drAxis: a, qcap: qc };
     }
     if(best) return best;
   }
@@ -5584,7 +6100,7 @@ function xsReadAs(x, scramble, lim){
     const stAt = (A, B, a, b) => {
       const k = A.join(' ') + '|' + B.join(' ') + '|' + a + ',' + b;
       let v = memo.get(k);
-      if(!v){ v = S.compose(S.invert(C.applySeq(C.initState(), B.slice(0, b))), C.applySeq(Xf, A.slice(0, a)));
+      if(!v){ v = cutState(Xf, A, a, B, b);
               memo.set(k, v); }
       return v;
     };
@@ -6086,59 +6602,85 @@ function pseudoStaged(X0, lim, stageMax, totMax){
   // made from them as they are needed (900 000 of them would not be kept).
   const E = Math.max(LN.eoN, LN.eo0), by = canonSeqs(Math.min(E, 4)), out = [], seen = new Set();
   const TOP = psEoTop(LN);
-  // the axis of a side's last move if it is a quarter turn (-1 for a half turn)
-  const lastAx = sq => { const m = sq[sq.length - 1]; return C.MOVE_AMT[m] === 2 ? -1 : C.FACE_AXIS[m[0]]; };
-  const fwd = by.map(Ls => Ls.map(sq => C.applySeq(X0, sq)));
-  const pre = by.map(Ls => Ls.map(sq => S.invert(C.applySeq(C.initState(), sq))));
-  const OPPF = { U:'D', D:'U', R:'L', L:'R', F:'B', B:'F' };
-  // the sequences of one length with their states (the scramble after them, or the inverse
-  // of the sequence for the inverse side); 5 moves: a 4-move one and one more move, which
-  // ends the side on a quarter turn (a half turn could not end an EO)
-  function* seqsOf(len, inv){
-    if(len <= 4){ const L = by[len], P = inv ? pre[len] : fwd[len];
-      for(let u = 0; u < L.length; u++) yield [L[u], P[u]]; return; }
-    const L4 = by[4], F4 = fwd[4];
-    for(let u = 0; u < L4.length; u++){
-      const sq = L4[u], lf = sq[3][0];
-      for(const m of C.MOVES){
-        const f = m[0];
-        if(f === lf || (OPPF[lf] === f && f > lf) || C.MOVE_AMT[m] === 2) continue;
-        const s5 = sq.concat([m]);
-        yield [s5, inv ? S.invert(C.applySeq(C.initState(), s5)) : C.applySeq(F4[u], [m])];
-      }
-    }
-  }
-  function* listOf(L, P){ for(let u = 0; u < L.length; u++) yield [L[u], P[u]]; }
+  const quarter = m => C.MOVE_AMT[m] !== 2, axOf = m => C.FACE_AXIS[m[0]];
+  // One side's sequences are held as numbers: for each, the axis of its last move and, for
+  // each EO axis, a 12-bit mask of the pieces it leaves flipped.  With the normal side's
+  // pieces (from the scramble) and the inverse side's (from solved), the bad edges of the
+  // cube with both sides done are just the bits in which the two masks differ.  A state is
+  // only built for the few pairs that make an EO.
+  const MV = mvNum(), BITS = new Uint8Array(4096);
+  for(let m = 1; m < 4096; m++) BITS[m] = BITS[m >> 1] + (m & 1);
+  const step = (ep, a, mk, b, k, ep2, a2, mk2, b2) => {        // one move on row a / b
+    const { es, fl } = MV[k]; let x = mk[b], y = mk[b + 1], z = mk[b + 2];
+    for(let p = 0; p < 12; p++){ const q = ep[a + es[p]]; if(ep2) ep2[a2 + p] = q;
+      x ^= fl[0][p] << q; y ^= fl[1][p] << q; z ^= fl[2][p] << q; }
+    mk2[b2] = x; mk2[b2 + 1] = y; mk2[b2 + 2] = z; };
+  const rowOf = st => { const mk = new Uint16Array(3);
+    for(let e = 0; e < 3; e++) for(let p = 0; p < 12; p++) mk[e] |= st.eo[e][p] << st.ep[p];
+    return { ep: Int8Array.from(st.ep), mk }; };
+  // (the sequences of a length come in the order of the ones they continue)
+  const along = st0 => { const out = [rowOf(st0)];
+    for(let n = 1; n < by.length; n++){ const L = by[n], P = by[n - 1], Q = out[n - 1], ep = new Int8Array(L.length * 12), mk = new Uint16Array(L.length * 3); let u = 0;
+      for(let w = 0; w < L.length; w++){ const sq = L[w]; while(!P[u].every((m, i) => m === sq[i])) u++;
+        step(Q.ep, u * 12, Q.mk, u * 3, MOVE_NO[sq[n - 1]], ep, w * 12, mk, w * 3); }
+      out.push({ ep, mk }); }
+    return out; };
+  const rows = [along(X0), along(C.initState())], SIDE = {};
+  // the sequences of one length that end on a quarter turn (a half turn cannot end an EO);
+  // 5 moves: a 4-move one and one more
+  const seqsOf = (len, inv) => {
+    const key = len + (inv ? 'i' : 'n'); if(SIDE[key]) return SIDE[key];
+    const T = rows[inv ? 1 : 0];
+    if(len === 0) return (SIDE[key] = { n: 1, ax: [-1], mk: T[0].mk, seq: () => [] });
+    const L = by[Math.min(len, 4)], ax = [], mk = [], from = [], last = [], t3 = new Uint16Array(3);
+    if(len <= 4) L.forEach((sq, u) => { const m = sq[len - 1]; if(!quarter(m)) return;
+      ax.push(axOf(m)); from.push(u); const M = T[len].mk; mk.push(M[u * 3], M[u * 3 + 1], M[u * 3 + 2]); });
+    else for(let u = 0; u < L.length; u++){ const lf = L[u][3][0];
+      for(const m of C.MOVES){ const f = m[0];
+        if(f === lf || (OPP[lf] === f && f > lf) || !quarter(m)) continue;
+        step(T[4].ep, u * 12, T[4].mk, u * 3, MOVE_NO[m], null, 0, t3, 0);
+        ax.push(axOf(m)); from.push(u); last.push(m); mk.push(t3[0], t3[1], t3[2]); } }
+    return (SIDE[key] = { n: ax.length, ax: Int8Array.from(ax), mk: Uint16Array.from(mk),
+                          seq: len <= 4 ? u => L[from[u]] : u => L[from[u]].concat([last[u]]) });
+  };
   // roots by total length, so the shortest come first (0: the scramble is already there)
   // a pair-ending normal EO past the EO limit: the side the EO is judged on (normal if it
   // has moves) ends on the pair, the other side is any sequence
-  const fwdP = {}, preP = {};
-  const pairList = (n, inv) => { const L = pairSeqs(n), C2 = inv ? preP : fwdP;
-    if(!C2[n]) C2[n] = L.map(sq => inv ? S.invert(C.applySeq(C.initState(), sq)) : C.applySeq(X0, sq));
-    return [L, C2[n]]; };
+  const pairList = (n, inv) => {
+    const key = 'p' + n + (inv ? 'i' : 'n'); if(SIDE[key]) return SIDE[key];
+    const L = pairSeqs(n).filter(sq => quarter(sq[sq.length - 1])), mk = new Uint16Array(L.length * 3);
+    L.forEach((sq, u) => mk.set(rowOf(C.applySeq(inv ? C.initState() : X0, sq)).mk, u * 3));
+    return (SIDE[key] = { n: L.length, ax: Int8Array.from(L, sq => axOf(sq[sq.length - 1])), mk, seq: u => L[u] }); };
   for(let n = 0; n <= TOP; n++) for(let i = 0; i <= n; i++) for(const pv of [false, true]){
     const j = n - i;
     const both = i > 0 && j > 0;
-    let okN, ok0, outer, inner;
+    let okN, ok0, NS, IS;
     if(!pv){
       if(i > E || j > E) continue;
       okN = i + j <= LN.eoN && (LN.nissN || !both); ok0 = i + j <= LN.eo0 && (LN.niss0 || !both);
-      outer = () => seqsOf(i, false); inner = () => seqsOf(j, true);
     } else {
       if(n <= LN.eoN || n > LN.pair || (both && !LN.nissN)) continue;
       okN = true; ok0 = false;
-      if(i){ if(i < 2 || j > E) continue; const [Ln, Fn] = pairList(i, false);
-             outer = () => listOf(Ln, Fn); inner = () => seqsOf(j, true); }
-      else { if(j < 2) continue; const [Li, Pi] = pairList(j, true);
-             outer = () => seqsOf(0, false); inner = () => listOf(Li, Pi); }
+      if(i ? i < 2 || j > E : j < 2) continue;
     }
     if(!okN && !ok0) continue;
-    for(const [nmS, Fnu] of outer()){
-      const qn = i ? lastAx(nmS) : null;
-      if(qn === -1) continue;
-      for(const [imS, Piv] of inner()){
-        const qi = j ? lastAx(imS) : null;
-        if(qi === -1) continue;
+    NS = pv && i ? pairList(i, false) : seqsOf(i, false);
+    IS = pv && !i ? pairList(j, true) : seqsOf(j, true);
+    for(let u = 0; u < NS.n; u++){
+      const qn = i ? NS.ax[u] : null;
+      let nmS = null, Fnu = null;
+      for(let w = 0; w < IS.n; w++){
+        const qi = j ? IS.ax[w] : null;
+        if(qn !== null && qi !== null && qn !== qi) continue;
+        let any = false;
+        for(let e = 0; e < 3 && !any; e++){
+          if((qn !== null && qn !== e) || (qi !== null && qi !== e)) continue;
+          const bad = BITS[NS.mk[u * 3 + e] ^ IS.mk[w * 3 + e]];
+          any = (okN && bad === 0) || (ok0 && bad === 8);
+        }
+        if(!any) continue;
+        if(!nmS){ nmS = NS.seq(u); Fnu = C.applySeq(X0, nmS); }
+        const imS = IS.seq(w), Piv = S.invert(C.applySeq(C.initState(), imS));
         const root = S.compose(Piv, Fnu);
         // which EOs end exactly here: each used side ends on a quarter turn on the EO axis
         const kinds = [];
@@ -6361,7 +6903,7 @@ function psKinds(list, lim, scramble){
   const one = (to) => to[0] === 0 || to[1] === 0;
   for(const x of list){
     const ks = new Set();
-    const node = S.compose(S.invert(C.applySeq(C.initState(), x.im)), C.applySeq(X0, x.nm));
+    const node = cutState(X0, x.nm, x.nm.length, x.im, x.im.length);
     let a = -1, Lb = -1;
     for(const t of [0, 1, 2]){ const v = isPseudo(node, t); if(v >= 0){ a = t; Lb = v; break; } }
     if(a < 0){ out.set(x, ks); continue; }
@@ -6378,8 +6920,7 @@ function psKinds(list, lim, scramble){
       if(eo > (o.k < 0 ? (pairOK ? Math.max(LN.eoN, LN.pair) : LN.eoN) : LN.eo0)) continue;
       if(!(o.k < 0 ? LN.nissN : LN.niss0) && !one(ep)) continue;
       if(o.k < 0 && !eoN68OK(X0, nm, ep, o.e, LN.n68N)) continue;
-      const at = S.compose(S.invert(C.applySeq(C.initState(), im.slice(0, ep[1]))),
-                           C.applySeq(X0, nm.slice(0, ep[0])));
+      const at = cutState(X0, nm, ep[0], im, ep[1]);
       if(!(o.k < 0 ? C.eoSolved(at, o.e) : eo0s8d(at, o.e, o.k))) continue;
       const L = psLane(LN, o.k);
       const c = { x, nm, im, node, a, Lb, xa: o.e, k: o.k, ep, eo, p: x.nm.length + x.im.length };
@@ -6396,7 +6937,7 @@ function pseudoRoute(list, lim, scramble){
   const one = (from, to) => to[0] - from[0] === 0 || to[1] - from[1] === 0;
   const cands = [];
   for(const x of list){
-    const node = S.compose(S.invert(C.applySeq(C.initState(), x.im)), C.applySeq(X0, x.nm));
+    const node = cutState(X0, x.nm, x.nm.length, x.im, x.im.length);
     let a = -1, Lb = -1;
     for(const t of [0, 1, 2]){ const v = isPseudo(node, t); if(v >= 0){ a = t; Lb = v; break; } }
     if(a < 0) continue;
@@ -6425,8 +6966,7 @@ function pseudoRoute(list, lim, scramble){
       if(eo > (o.k < 0 ? (pairOK ? Math.max(LN.eoN, LN.pair) : LN.eoN) : LN.eo0)) continue;
       if(!(o.k < 0 ? LN.nissN : LN.niss0) && !one([0, 0], ep)) continue;
       if(o.k < 0 && !eoN68OK(X0, nm, ep, o.e, LN.n68N)) continue;
-      const at = S.compose(S.invert(C.applySeq(C.initState(), im.slice(0, ep[1]))),
-                           C.applySeq(X0, nm.slice(0, ep[0])));
+      const at = cutState(X0, nm, ep[0], im, ep[1]);
       if(!(o.k < 0 ? C.eoSolved(at, o.e) : eo0s8d(at, o.e, o.k))) continue;
       cands.push({ x, nm, im, node, a, Lb, xa: o.e, k: o.k, ep, eo, p: x.nm.length + x.im.length });
     }
@@ -7373,17 +7913,19 @@ const BRK = (() => {
   // not counted)
   function find(D, cap, on, budget = 3000, qcap = Infinity){
     let best = null, B = cap;
+    const c3 = [0, 0, 0];                    // the product's coordinates (no state is built)
     if(on.h1 || on.h2){
+      S.buildTail();
       for(const K of kernels()){
         if(K.len > B) break;
         if(!on[K.type]) continue;
         for(const end of [true, false]){
-          const X = end ? cmp(K.dom, D) : cmp(D, K.dom);
           const rem = B - K.len, qc = qcap - K.qt;
-          if(qc < 0 || S.finishLB(X) > rem) continue;
-          const L = S.finishLen(X, rem, qc);
+          if(qc < 0 || (end ? S.dominoCoordsIn(K.dom, D, 0, rem, c3) : S.dominoCoordsIn(D, K.dom, 0, rem, c3)) < 0
+             || !S.finOK(c3[0], c3[1], c3[2], rem)) continue;
+          const L = S.finLenC(c3[0], c3[1], c3[2], rem, qc);
           if(L < 0) continue;
-          best = { type: K.type, K, end, X, L, qc, len: K.len + L }; B = best.len - 1;
+          best = { type: K.type, K, end, X: end ? cmp(K.dom, D) : cmp(D, K.dom), L, qc, len: K.len + L }; B = best.len - 1;
         }
       }
     }
@@ -7604,7 +8146,7 @@ function verbalise(list, lim, scramble){
     const tw = [];
     for(const vn of variantsOf(x.nm)) for(const vi of variantsOf(x.im)){
       const nm2 = vn.seq, im2 = vi.seq;
-      const node = S.compose(S.invert(C.applySeq(C.initState(), im2)), C.applySeq(X0, nm2));
+      const node = cutState(X0, nm2, nm2.length, im2, im2.length);
       if(!C.isDR(node, x.axis)) continue;
       const dom = S.toDomino(node, x.axis);
       tw.push({ en: vn.ed, ei: vi.ed, nm2, im2, dom, qc: S.qtCap(dom, lim.qt),
@@ -7840,6 +8382,7 @@ function verbalise(list, lim, scramble){
   }
   const kept = out.filter(Boolean);
   kept.sort((a, b) => a.total - b.total);
+  cutReset();
   return kept;
 }
 // Cancel adjacent moves, looking past the opposite face: B and B2 merge even with an F2
@@ -8131,7 +8674,7 @@ function allFinish(scr, N, I, L, cap = 500, Kp = 0, side = 'n'){
   const sq = C.parseScramble(scr), inv = side === 'i';
   const X0 = C.applySeq(C.initState(), inv ? C.invertSeq(sq) : sq);
   const A1 = inv ? I : N, B1 = inv ? N : I;
-  const st = S.compose(S.invert(C.applySeq(C.initState(), B1)), C.applySeq(X0, A1));
+  const st = cutState(X0, A1, A1.length, B1, B1.length);
   const out = [], seen = new Set(), I1 = C.invertSeq(I);
   let more = false;
   // one key for sequences equal up to the order of same-axis moves; null when two moves of
@@ -8197,7 +8740,7 @@ function allFinish(scr, N, I, L, cap = 500, Kp = 0, side = 'n'){
     // the finish tables the page itself reads the DR rows with (about a second to build)
     warmFinish:()=>{ try{ S.htrFinish(S.toDomino(C.initState(), 0)); }catch(e){} },
     // the qt bounds (about 1.3 s), built apart so the page does not stall twice as long
-    warmQt:()=>{ try{ S.finishLen(S.toDomino(C.initState(), 0), 20, 0); }catch(e){} },
+    warmQt:()=>{ try{ S.finishLen(S.toDomino(C.initState(), 0), 20, 0); S.qtLayersTo(5); }catch(e){} },
     // run fn with its progress (0..1) going to cb
     withProg:(fn, cb)=>{ const old = PR_FN; PR_FN = prThrottle(cb); PR_B = 0; PR_S = 1;
       try{ return fn(); } finally{ PR_FN = old; PR_B = 0; PR_S = 1; } }};

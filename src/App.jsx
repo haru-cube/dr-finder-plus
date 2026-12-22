@@ -336,7 +336,8 @@ export default function DRFinderPlus(){
   const EFT_DEF = () => eftOf(EF_DEF());
   const [efTT,setEfTTRaw]=useState(EFT_DEF);
   const setEfTT = v => setEfTTRaw(Array.isArray(v) && v.length === EFT.length ? v.map(Boolean) : EFT_DEF());
-  const efTrg = EF.map((_, i) => EFT.some((x, j) => x.ri === i && efTT[j]));
+  // (kept between draws: a new array each time would look like a changed setting)
+  const efTrg = useMemo(() => EF.map((_, i) => EFT.some((x, j) => x.ri === i && efTT[j])), [efTT.join()]);
   const efTOff = EFT.filter((x, j) => !efTT[j] && efTrg[x.ri]).map(x => x.ri + '|' + x.t);
   const setEfTrg = rows => setEfTTRaw(eftOf(rows));
   const setEfEom = v => { setEfEomRaw(v); if(!stepF && efRzp < v) setEfRzpRaw(v); };
@@ -1342,34 +1343,32 @@ export default function DRFinderPlus(){
   // change - no re-search, just a re-reading
   // only a stage setting or a new search changes the reading, so switching tabs (also
   // while a search runs) reuses it
+  // The settings are compared by their values: this page is drawn again on every step of the
+  // progress, and reading a list takes from 0.1 to some seconds.
+  const valKey = o => JSON.stringify(o, (k, v) => v === Infinity ? 'inf' : v);
+  const verbL = { eo:eoMax, rzp:rzpMax, dr:drDepth, waEo, waRzp,
+                  stepR, stepD, rzpS, drS, drPer: drPerV, waRzpS, efRzpS, stepW, stepF, waTrg, waUseRZP: waRzpOn,
+                  nissEO, niss68, rzpBefore, rzpBeforeBy: rzpBy, rzpBeforeLen: rzpByLen, rzpBeforeN: rzpByN,
+                  rzpDuring, triggers:trg, armSw, armMode, armPct, armSet, armForce,
+                  pairEO, pairEOMax, useRZP, eoFree,
+                  efEom, efRzp, efTrg, efTOff, subLim:subLimE,
+                  edh, wrongAxis, qt: qtE, brk: brkE, span: spanE, ...drmLims };
   const verb = useMemo(() => {
     if(!raw || !A) return null;
-    try{
-      return A.verbalise(raw.list, { eo:eoMax, rzp:rzpMax, dr:drDepth, waEo, waRzp,
-                                     stepR, stepD, rzpS, drS, drPer: drPerV, waRzpS, efRzpS, stepW, stepF, waTrg, waUseRZP: waRzpOn,
-                                     nissEO, niss68, rzpBefore, rzpBeforeBy: rzpBy, rzpBeforeLen: rzpByLen, rzpBeforeN: rzpByN,
-                                     rzpDuring, triggers:trg, armSw, armMode, armPct, armSet, armForce,
-                                     pairEO, pairEOMax, useRZP, eoFree,
-                                     efEom, efRzp, efTrg, efTOff, subLim:subLimE,
-                                     edh, wrongAxis, qt: qtE, brk: brkE, span: spanE, ...drmLims }, raw.scramble);
-    }catch(e){ return []; }
-  }, [raw, A, JSON.stringify(qtE), JSON.stringify(drmLims), eoMax, rzpMax, drDepth, waEo, waRzp, stepR, stepD, rzpS, drS, drPerOn, drPer, drPerSame, JSON.stringify(drPerR), waRzpS, efRzpS, stepW, stepF, waTrg, waRzpOn,
-      nissEO, niss68, rzpBefore, rzpBy, rzpByLen, rzpByN, rzpDuring, trg, armSw, armMode, armPct, armSet, JSON.stringify(armForce),
-      pairEO, pairEOMax, useRZP, eoFree, efEom, efRzp, efTrg, efTOff.join(), subLimE, edh, wrongAxis, JSON.stringify(brkE), spanE]);
+    try{ return A.verbalise(raw.list, verbL, raw.scramble); }catch(e){ return []; }
+  }, [raw, A, valKey(verbL)]);
   // EO -> AR -> DR, read on its own (the other routes off), so its best is its own even
   // where a solution also reads as EDH
+  const verbArL = { eo:arE.max, rzp:rzpMax, dr:drDepth, waEo, waRzp,
+                    stepR, stepD, rzpS, drS, drPer: drPerV, waRzpS, efRzpS, stepW, stepF, waTrg, waUseRZP: waRzpOn,
+                    nissEO: arE.niss, niss68: arE.n68, rzpBefore, rzpDuring, triggers:trg, pairEO: arE.pair, pairEOMax: arE.pairMax, useRZP,
+                    eoFree: false, edh: false, wrongAxis: false,
+                    ar: true, arStep, arS, arMax, arBefore, arDuring,
+                    efEom, efRzp, efTrg, efTOff, subLim:subLimE, qt: qtE, brk: brkE, span: spanE };
   const verbAr = useMemo(() => {
     if(!raw || !A || !arOn) return null;
-    try{
-      return A.verbalise(raw.list, { eo:arE.max, rzp:rzpMax, dr:drDepth, waEo, waRzp,
-                                     stepR, stepD, rzpS, drS, drPer: drPerV, waRzpS, efRzpS, stepW, stepF, waTrg, waUseRZP: waRzpOn,
-                                     nissEO: arE.niss, niss68: arE.n68, rzpBefore, rzpDuring, triggers:trg, pairEO: arE.pair, pairEOMax: arE.pairMax, useRZP,
-                                     eoFree: false, edh: false, wrongAxis: false,
-                                     ar: true, arStep, arS, arMax, arBefore, arDuring,
-                                     efEom, efRzp, efTrg, efTOff, subLim:subLimE, qt: qtE, brk: brkE, span: spanE }, raw.scramble);
-    }catch(e){ return []; }
-  }, [raw, A, arOn, JSON.stringify(qtE), arE.max, rzpMax, drDepth, stepD, drS, drPerOn, drPer, drPerSame, JSON.stringify(drPerR), arE.niss, JSON.stringify(arE.n68), arE.pair, arE.pairMax, subLimE,
-      arStep, arS, arMax, arBefore, arDuring, JSON.stringify(brkE), spanE]);
+    try{ return A.verbalise(raw.list, verbArL, raw.scramble); }catch(e){ return []; }
+  }, [raw, A, arOn, arOn && valKey(verbArL)]);
   // the best pseudo DR reached from an EO, with its shortest finish; only the best is
   // shown, since the finish search is bounded by it and a +1 list would not be complete
   // worked out with the search (it takes a few seconds), for the EO settings of that search
