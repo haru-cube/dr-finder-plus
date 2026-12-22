@@ -6,7 +6,7 @@ import { set__NAMES, set__HELP_CFG, set__LIM_PLUS } from "./controls.jsx";
 import { Chev, Dialog, roveKey, say } from "./controls.jsx";
 // the version shown by the title (and in package.json): raised only for a large change, not for
 // small changes such as a default or a new Settings option
-export const APP_VER = '1.1.1';
+export const APP_VER = '1.1.2';
 
 export default function DRFinderPlus(){
   const A = typeof window!=='undefined' ? window.__DRCORE : null;
@@ -708,7 +708,7 @@ export default function DRFinderPlus(){
                   seoNissLim: xsSeoNiss && xsSnOn ? xsSn : null, seoMisLim: xsSmOn ? xsSm : null, drStep: xsDrPer, drS: xsDrPer ? xsDrS : null,
                   co: { on: xsCoOn, max: xsCoMax, niss: xsCoNiss } };
   const xsAnyR = xsOnR || xsCoOn;
-  const coOf = x => coRead(x.nm, x.im, xsSet.co);
+  const coOf = x => { const r = coRead(x.nm, x.im, xsSet.co); return r && !(A && A.viaDR(x, resScr)) ? r : null; };
   // the latest the RZP-Xs can end, and the DR-Xs limits as searched (per step: that plus
   // the step, up to the family's cap)
   const xsRzEnd = !xsRzpOn ? xsSeo : xsRzpStep ? xsSeo + xsRzpS : xsRzp;
@@ -818,6 +818,8 @@ export default function DRFinderPlus(){
     const part = !!only;
     const scr0 = part ? resScr : scr;
     if(!scr0.trim()){ setErr('Enter a scramble.'); return; }
+    // a move it cannot read would give another scramble: say which, and do not search
+    { const bad = A.badTokens(scr0); if(bad.length){ setErr('Cannot read: ' + bad.join(' ')); return; } }
     if(!part) histAdd(scr0);
     const useNiss = drNiss;
     const gen = ++genRef.current, live = () => genRef.current === gen;
@@ -869,7 +871,7 @@ export default function DRFinderPlus(){
       : ['fe1s','fe2s','fe3s'].filter(g => on[g] && (xsOnR || xsCoOn) && (!part || out[g] || only.xs));
     const ZC = fin ? (fin.zc ? ['0c2e','0c4e','0c8e'].filter(g => out[g]) : [])
       : ['0c2e','0c4e','0c8e'].filter(g => on[g] && zcOnR && famOn.zc && (!part || out[g] || only.zc));
-    const doDR = !fin && (edh || wrongAxis || eoFree) && (!part || only.dr);
+    const doDR = !fin && (edh || wrongAxis || eoFree || arOn) && (!part || only.dr);
     // the jobs in order, each with a rough weight (its share of the time) for the bar
     const jobs = [];
     if(fin){
@@ -1265,7 +1267,7 @@ export default function DRFinderPlus(){
                            drTries: rzpNow ? [drLimR] : drTries, xsTries: rzpNow ? [xsSet] : xsTries,
                            psTries: rzpNow ? [psSet] : psTries, zcTries: rzpNow ? [zcSet] : zcTries,
                            brk: brkE })
-      .then(r => setRowRes(o => ({ ...o, [k]: r || null })))
+      .then(r => setRowRes(o => ({ ...o, [k]: r ? { ...r, goal: x.goal, axis: x.axis, layer: x.layer } : null })))
       .catch(() => setRowRes(o => { const n = { ...o }; delete n[k]; return n; }));
   };
   // called as a function, not as <List/>: a component made anew on every render would be
@@ -1476,7 +1478,7 @@ export default function DRFinderPlus(){
           try{ r = A.zcRead({ ...x, goal: g }, resScr, st); }catch(e){}
           if(!r) continue;
           const f = fin && x.__zf && x.__zf.lanes ? x.__zf[l] : null;
-          if(f) all.push({ ...f, eo: r.eo, kind: r.kind });
+          if(f) all.push({ ...f, goal: g, axis: x.axis, eo: r.eo, kind: r.kind });
         }
       }
       // with "Prefer triggers", the solutions whose DR step ends in a trigger come first
@@ -1507,11 +1509,11 @@ export default function DRFinderPlus(){
       const rows = xsRows.filter(x => x.__xr);
       const use = xsSp == null ? rows : A.spanKeep(rows, x => A.prefixKey(x.__xr.lines.slice(0, -1)), x => x.len, xsSp);
       out.s = grp(use.filter(x => x.__ff).map(x => { const r = x.__xr, f = x.__ff, k = r.lines.length - 1;
-        return { lines: [...r.lines.slice(0, k), [r.lines[k][0], famRowLab(x), x.len], fixLine(f)], ...finOf(f) }; }));
+        return { lines: [...A.feLines(x, f, [...r.lines.slice(0, k), [r.lines[k][0], famRowLab(x), x.len]]), fixLine(f)], goal: x.goal, axis: x.axis, ...finOf(f) }; }));
     }
     if(xsCoOn)
       out.c = grp(xsRows.filter(x => x.__ff && coOf(x)).map(x => { const f = x.__ff;
-        return { coFirst: true, lines: [[A.fmt(x), famRowLab(x), x.len], fixLine(f)], ...finOf(f) }; }));
+        return { coFirst: true, lines: [...A.feLines(x, f, [[A.fmt(x), famRowLab(x), x.len]]), fixLine(f)], goal: x.goal, axis: x.axis, ...finOf(f) }; }));
     return out;
   })();
   const xs = xsBy.s && xsBy.s.all.length ? xsBy.s : xsBy.c || xsBy.s || { all: [], best: 0, opt: [], plus: [] };
@@ -1559,6 +1561,8 @@ export default function DRFinderPlus(){
     const N = [], I = [], Tn = [], Ti = [];
     q.lines.forEach((r, j) => { const [n, i] = sidesAll(r[0]); if(j <= dt){ N.push(...n); I.push(...i); } else { Tn.push(...n); Ti.push(...i); } });
     const way = Tn.length + Ti.length;                     // the shown way from the DR-type state into the DR
+    // (a way on both sides: its inverse part stays, the list turns over the rest)
+    const mid = Tn.length && Ti.length ? Ti.slice() : [];
     const side = Ti.length && !Tn.length ? 'i' : 'n';      // the side that way is on (the search's side)
     const [fn, fi] = sidesAll(q.finText || (q.fin || []).join(' '));
     Tn.push(...fn); Ti.push(...fi);
@@ -1572,7 +1576,10 @@ export default function DRFinderPlus(){
     return { all: cur, onAll: () => {
       if(cur){ setAllF(o => ({ ...o, [key]: { ...cur, open: !cur.open } })); return; }
       setAllF(o => ({ ...o, [key]: { open: true, res: 'busy', inv, ownF, from, key: mvKey } }));
-      callEngine('allFin', { scr: resScr, n: N, i: I, L, cap: 500, kp: way + 2, side })
+      const g = q.goal || (q.kind === 'pseudo' ? 'pseudo' : 'DR'), f = famOf(g);
+      callEngine('allFin', { scr: resScr, n: N, i: I, L, cap: 500, kp: way + 2, side,
+                             o: { own: Tn.concat(C_inv(Ti)), mid, fam: f, goal: g, axis: q.axis, layer: q.layer, qt: qtEOf(f),
+                                  fx: f === 'xs' ? xsFx : f === 'zc' ? zcFx : f === 'ps' ? psFix : null } })
         .then(r => setAllF(o => o[key] ? ({ ...o, [key]: { ...o[key], res: r || null } }) : o))
         .catch(() => setAllF(o => { const n = { ...o }; delete n[key]; return n; }));
     } };

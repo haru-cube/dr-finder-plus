@@ -24,7 +24,7 @@ export function __drJob(A, op, a, prog){
     if(a.g !== 'DR'){ A.warmFinish(); A.warmQt(); } return null; }
   const frac = (b, s) => f => prog(null, b + s * f);
   if(op === 'rowFin') return A.rowFinish(a.x, a.scr, a.g, a);
-  if(op === 'allFin') return A.allFinish(a.scr, a.n, a.i, a.L, a.cap, a.kp, a.side);
+  if(op === 'allFin') return A.allFinish(a.scr, a.n, a.i, a.L, a.cap, a.kp, a.side, a.o);
   if(op === 'scramble') return A.randomScramble({});
   if(op === 'feFin'){
     // DR-Xs: slice fix and finish for the shortest rows of each family, cached on them;
@@ -42,7 +42,7 @@ export function __drJob(A, op, a, prog){
         if(a.xs && (a.xs.on || (co && co.on))){ let r = null;
           if(a.xs.on){ try{ r = A.xsRead({ ...L[i], goal: g }, a.scr, a.xs); }catch(e){} }
           if(r) ln.push('s');
-          if(co && co.on && __coLib().coRead(L[i].nm, L[i].im, co)) ln.push('c');
+          if(co && co.on && __coLib().coRead(L[i].nm, L[i].im, co) && !A.viaDR(L[i], a.scr)) ln.push('c');
           if(!ln.length) continue; }
         else ln.push('s');
         ix.push([i, ln]);
