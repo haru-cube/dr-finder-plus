@@ -1021,6 +1021,16 @@ export const plainCopy = e => {
 // Copy to the clipboard.  Where the page sits in a frame that blocks the clipboard API (the
 // call fails, or never settles), the text is copied through a hidden text box instead, so the
 // clipboard never keeps what an earlier button put there.
+// a long text still being made (a promise), copied without the hidden box, which takes seconds
+// for one that long; false when the browser cannot
+export function copyLater(p, done){
+  try{
+    if(!navigator.clipboard || !navigator.clipboard.write || typeof ClipboardItem === 'undefined') return false;
+    navigator.clipboard.write([new ClipboardItem({ 'text/plain': p.then(t => new Blob([t], { type: 'text/plain' })) })])
+      .then(() => { say('Copied'); done(); }, () => p.then(t => { copyText(t); done(); }));
+    return true;
+  }catch(e){ return false; }
+}
 export function copyText(txt){
   const viaBox = () => {
     const ta = document.createElement('textarea');

@@ -1,9 +1,9 @@
 // DR finder Plus — the page
 import { useState, useMemo, useEffect, useRef, Fragment } from "react";
-import { AX, CAP, CSS, LABEL, STOPPED, __scrQ, callEngine, engineWarm, laneOf, scrFill, scrMake, scrQSave, stopEngine } from "./worker.js";
+import { AX, CAP, CSS, LABEL, STOPPED, __Wn, __scrQ, askRows, callEngine, drAt, drJoin, engineWarm, feSplit, laneOf, scrFill, scrMake, scrQSave, stopEngine } from "./worker.js";
 import { BRK_OPTS, METH_DEF, Branch, BrkOpts, CUBE_COL, Car, CellRange, Check, CountSwitch, CubeNet, DRM_DEF, DrmHd, EO_AX_ROWS, LazyFold, GearIcon, GroupRows, HELP_CFG, Help, LIM_PLUS, NAMES, NAME_OPTS, NissBox, NumIn, Opener, PREF_DEF, PREF_KEYS, PREF_PAGES, PREF_VER, PSec, RECON_SAMPLES, RZP_DEF, ReconPreview, Route, RzpStage, STAGE_C, Seg, Slider, SolCard, Stage, Switch, TRG_DEF_SET, TrgRows, coRead, copyText, drLabel, drmConv, drmKeyOf, drmMap, drmOwnN, drmT, drmTop, eoLabel, famLabel, fixDrm, fixTrg, fxNarrower, nMoves, nissSum, nmT, qtNarrower, reconSample, reconText, sepOf, stageOf, useRzp } from "./controls.jsx";
 import { set__NAMES, set__HELP_CFG, set__LIM_PLUS } from "./controls.jsx";
-import { Chev, Dialog, roveKey, say } from "./controls.jsx";
+import { Chev, Dialog, copyLater, roveKey, say } from "./controls.jsx";
 // the version shown by the title (and in package.json): raised only for a large change, not for
 // small changes such as a default or a new Settings option
 export const APP_VER = '1.1.2';
@@ -18,13 +18,8 @@ export default function DRFinderPlus(){
   const [ltab,setLtab]=useState('DR');   // which family All results shows (own tabs, apart from the settings)
   const [tab,setTab]=useState('opt');    // which list the output shows
   const [busy,setBusy]=useState(''); const [err,setErr]=useState('');
-  useEffect(() => { try{ engineWarm(); }catch(e){}
-    // The page reads the DR rows itself, with finish tables that take about a second to
-    // build.  Built during a search they would freeze the progress bar, so they are built
-    // once, shortly after the page opens.
-    const t = setTimeout(() => { try{ if(A && A.warmFinish) A.warmFinish(); }catch(e){} }, 1200);
-    const t2 = setTimeout(() => { try{ if(A && A.warmQt) A.warmQt(); }catch(e){} }, 3500);
-    return () => { clearTimeout(t); clearTimeout(t2); }; }, []);
+  // (the tables are built in the workers; without one the page builds them when it needs them)
+  useEffect(() => { try{ engineWarm(); }catch(e){} }, []);
 
   // stage limits for the DR breakdown
   const [eoMax,setEoMax]=useState(4), [rzpMax,setRzpMax]=useState(5), [drMax,setDrMax]=useState(11);
@@ -707,7 +702,6 @@ export default function DRFinderPlus(){
                   seoNiss: xsSeoNiss, rzpNiss: xsRzpNiss,
                   seoNissLim: xsSeoNiss && xsSnOn ? xsSn : null, seoMisLim: xsSmOn ? xsSm : null, drStep: xsDrPer, drS: xsDrPer ? xsDrS : null,
                   co: { on: xsCoOn, max: xsCoMax, niss: xsCoNiss } };
-  const xsAnyR = xsOnR || xsCoOn;
   const coOf = x => { const r = coRead(x.nm, x.im, xsSet.co); return r && !(A && A.viaDR(x, resScr)) ? r : null; };
   // the latest the RZP-Xs can end, and the DR-Xs limits as searched (per step: that plus
   // the step, up to the family's cap)
@@ -865,7 +859,6 @@ export default function DRFinderPlus(){
       if(zcKeep) return x;
       const { __zf, __zp, ...y } = x; return y;
     };
-    const oldRaw = part ? raw : null;
     // like DR: a family is searched only when one of its ways in (its EO-like steps) is on
     const XS = fin ? (fin.xs ? ['fe1s','fe2s','fe3s'].filter(g => out[g]) : [])
       : ['fe1s','fe2s','fe3s'].filter(g => on[g] && (xsOnR || xsCoOn) && (!part || out[g] || only.xs));
@@ -898,7 +891,11 @@ export default function DRFinderPlus(){
     let doneW = 0;
     const fail = e => { if(String(e && e.message) !== STOPPED) setErr(String(e.message||e));
                         setBusy(''); setPct(0); };
-    const parts = [];
+    // the DR rows stay in the worker; the page holds a pack of them (see drJoin)
+    const packs = [null, null, null], sid = String(Date.now()) + Math.random();
+    const giveRaw = () => { const axes = [0, 1, 2].filter(x => packs[x]);
+      const r = { sid, axes, at: [0, 1, 2].map(drAt), pack: drJoin(packs), scramble: scr0, cover: drCover }; r.n = r.pack.n; setRaw(r); return r; };
+    let reading = null;
     stopRef.current = false;
     // the time left: each job's time from the last searches (kept in the browser), or
     // from the bar's rough weights before there is one
@@ -918,6 +915,7 @@ export default function DRFinderPlus(){
     jobs.forEach((j, ji) => { if(j.k === 'DR'){ drList.push([ji, j]); return; }
       const l = laneOf(kindOf(j)); if(!laneJobs.has(l)) laneJobs.set(l, []); laneJobs.get(l).push([ji, j]); });
     let failed = false;
+    const laneEnd = new Map();             // when each worker is done with its own jobs
     const runLane = async ([L, list]) => {
       const call = (op, a, onP, onF) => callEngine(op, a, onP, onF, L);
       for(const [ji, j] of list){
@@ -929,17 +927,9 @@ export default function DRFinderPlus(){
           if(j.k === 'DR'){
             setBusy('searching DR — ' + AX[j.ax] + ' axis');
             await new Promise(r => setTimeout(r, 20));
-            parts.push(...await call('DR', { scr: scr0, opt:{ goals:['DR'], max:{DR:drDepth},
+            packs[j.ax] = await call('DR', { scr: scr0, sid, opt:{ goals:['DR'], max:{DR:drDepth},
                                     niss:useNiss, axes:[j.ax], subLim:subLimE,
-                                    lims:drLims, trg: eoFree ? efTrg : null } }, null, inJob));
-            parts.sort((x, y) => x.len - y.len);
-            if(oldRaw) carry(oldRaw.list, parts, ['__tw', '__twK']);
-            // the raw DR list is kept; the breakdown is recomputed from it whenever a stage
-            // setting changes, so tweaking limits never costs another search.  It is handed
-            // over once, after the last axis: each hand-over reads the whole list again on the
-            // page, which held the page for seconds on scrambles with very many DRs
-            if(!(jobs[ji + 1] && jobs[ji + 1].k === 'DR')){
-              if(live()) setRaw({ list: parts.slice(), scramble: scr0, cover: drCover }); parts.__set = true; }
+                                    lims:drLims, trg: eoFree ? efTrg : null } }, null, inJob);
           } else if(j.k === 'fam'){
             setBusy('searching ' + LABEL[j.g]);
             await new Promise(r => setTimeout(r, 20));
@@ -978,9 +968,11 @@ export default function DRFinderPlus(){
           } else {
             // slice fix and finish for the shortest FE_FIN_MAX rows of each DR-Xs family
             setBusy('finishing DR-Xs');
-            const fin = await call('feFin', { scr: scr0, max: FE_FIN_MAX, xs: xsSet, qt: qtXs, fx: xsFx, key: xsFK, brk: brkE,
-                                       lists: Object.fromEntries(XS.map(g => [g, out[g].list.map(xsRow)])) },
-                                     l => { setBusy(l); }, inJob);
+            const job = { scr: scr0, max: FE_FIN_MAX, xs: xsSet, qt: qtXs, fx: xsFx, key: xsFK, brk: brkE,
+                                       lists: Object.fromEntries(XS.map(g => [g, out[g].list.map(xsRow)])) };
+            // with three workers or more, the ones that are free share the rows
+            const fin = __Wn >= 3 ? await feSplit(job, Array.from({ length: __Wn }, (_, l) => l === L ? null : laneEnd.get(l)), l => { setBusy(l); }, inJob)
+                                  : await call('feFin', job, l => { setBusy(l); }, inJob);
             // the rows come back in order; each keeps what it knows under these settings
             for(const g of XS){ const old = out[g].list;
               out[g] = { ...out[g], list: fin[g].map((x, i) => (x.__ff === undefined && x.__ffCap === undefined) ? x
@@ -997,13 +989,26 @@ export default function DRFinderPlus(){
           try{ localStorage.setItem('drfp-jobt', JSON.stringify(jobT)); }catch(e){} }
       }
     };
-    if(drList.length) await runLane([laneOf('dr'), drList]);
-    if(!stopRef.current && !failed) await Promise.all([...laneJobs.entries()].map(runLane));
+    if(drList.length){
+      // (side by side when each axis has a worker of its own)
+      if(__Wn >= 3) await Promise.all(drList.map(e => runLane([drAt(e[1].ax), [e]])));
+      else await runLane([laneOf('dr'), drList]);
+      // the breakdown is read again from the rows whenever a stage setting changes, so tweaking
+      // limits never costs another search.  The first reading is asked for at once, before the
+      // other families' jobs
+      if(!stopRef.current && !failed && live() && packs.some(Boolean)){
+        const r = giveRaw(); reading = Promise.all([askRead(r, 'main', verbL), arOn ? askRead(r, 'ar', verbArL) : null]); }
+    }
+    if(!stopRef.current && !failed) { const all = [...laneJobs.entries()], go1 = new Map(); let start; const begun = new Promise(r => { start = r; });
+      for(const e of all) laneEnd.set(e[0], begun.then(() => go1.get(e[0])));
+      for(const e of all) go1.set(e[0], runLane(e));
+      start(); await Promise.all([...go1.values()]); }
     if(stopRef.current){
       // stopped between the DR axes: what was found so far is still shown
-      if(live() && parts.length && !parts.__set) setRaw({ list: parts.slice(), scramble: scr0, cover: drCover });
+      if(live() && packs.some(Boolean) && !reading) giveRaw();
       setBusy(''); setPct(0); return; }
     if(failed) return;
+    if(reading) await reading;
     setPct(100);
     setBusy(''); setPct(0);
   };
@@ -1011,18 +1016,9 @@ export default function DRFinderPlus(){
   // ---- list rendering, shared by the four family tabs ----
   const SIDE_LABEL = { n:'normal', i:'inverse', niss:'NISS' };
   const FE_FIN_MAX = Infinity;     // every DR-Xs row is finished (rows that cannot reach the best + 1 are skipped exactly)
-  // the Slice EO -> RZP-Xs reading of every DR-Xs row, for the current settings
-  const xsReads = useMemo(() => {
-    const m = new Map();
-    if(!A || !res || !xsOnR) return m;      // Slice EO readings only (CO is read per row)
-    for(const g of ['fe1s', 'fe2s', 'fe3s']){
-      if(!res[g]) continue;
-      for(const x of res[g].list){ let r = null;
-        try{ r = A.xsRead({ ...x, goal: g }, resScr, xsSet); }catch(e){}
-        m.set(x, r); }
-    }
-    return m;
-  }, [res, A, resScr, xsKey]);
+  // the Slice EO -> RZP-Xs reading of a DR-Xs row, for the current settings (kept)
+  const xrOf = useMemo(() => { const m = new Map(); return x => { let r = m.get(x);
+      if(r === undefined){ r = null; try{ r = A.xsRead(x, resScr, xsSet); }catch(e){} m.set(x, r); } return r; }; }, [res, A, resScr, xsKey]);
   const isXsG = g => g === 'fe1s' || g === 'fe2s' || g === 'fe3s';
   // a DR-Xs or pseudo DR row's colour and face, as the solver sees them (traded on the
   // inverse: a row played on the inverse, or mostly so); null for the other families
@@ -1037,22 +1033,17 @@ export default function DRFinderPlus(){
   // plain: every row within the limits (the All results list), not only the readable ones
   const listOf = (goals, plain, anyLen) => {
     const lenf = lenfOf[goals.join()] ?? 'all';
-    if(!res && !raw) return [];
+    if(!res) return [];
     let all = [];
     for(const g of goals){
-      if(g !== 'DR' && !on[g]) continue;                 // family switched off
-      const src2 = g === 'DR' ? (raw && { list: raw.list }) : (res && res[g]);
+      if(!on[g]) continue;                               // family switched off
+      const src2 = res[g];
       if(!src2) continue;
       // a stored search may be deeper than the slider now reads, so filter on display.
-      // For DR the bound is the row's own HTR subset limit, which may run past the slider.
-      const cap = g === 'DR' ? null : limE[g];
+      const cap = limE[g];
       all = all.concat(src2.list
-        .filter(x => cap != null ? x.len <= cap
-                                 : x.len <= (A && subOn ? A.subLimit(subLim, x.subset, x.htrE) : drDepth))
-        // DR-Xs: only the rows that read as Slice EO -> RZP-Xs -> DR-Xs (when that is on)
-        .filter(x => plain || !isXsG(g) || !xsAnyR || (xsOnR && xsReads.get(x)) || coOf(x))
-        .map(x=>{ const xr = !plain && isXsG(g) && xsOnR ? xsReads.get(x) : null;
-                  return {...x, goal:g, __xr: xr, __co: !plain && isXsG(g) && !xr ? coOf(x) : null}; }));
+        .filter(x => x.len <= cap)
+        .map(x => ({ ...x, goal: g, __o: x })));
     }
     if(side !== 'all') all = all.filter(x=>x.side===side);
     const cfF = goals.some(g => isXsG(g) || g === 'pseudo');
@@ -1070,6 +1061,46 @@ export default function DRFinderPlus(){
                   side:x=>({n:0,i:1,niss:2})[x.side], sub:subKey }[sort];
     return all.sort((a,b)=>key(a)-key(b) || a.len-b.len);
   };
+  // The DR rows for All results: the numbers of the rows that pass the filters, in order, and
+  // what the filter buttons offer.  Worked out on the pack (no row object is made but for the
+  // rows shown), again only when a filter or the rows change.
+  const drList = useRef({});
+  const drRows = (runs, mask, need) => {
+    if(!raw || !A) return { rows: [], lens: [], subs: [], edgesOf: {} };
+    const f = 'DR', lenf = lenfOf[f] ?? 'all', subf = subfOf[f] ?? 'all', edgef = subf === 'all' ? 'all' : edgefOf[f] ?? 'all';
+    const key = JSON.stringify([raw.sid, raw.n, side, axf, lenf, subf, edgef, sort, runs, need, subOn ? subLim : drDepth]);
+    const c = drList.current; if(c.key === key && c.mask === mask) return c.out;
+    const p = raw.pack, SUBS = A.SUBSETS, len = i => p.off[i + 1] - p.off[i], MN = Object.fromEntries('UDRLFB'.split('').flatMap((c, k) => [[c, 3 * k], [c + '2', 3 * k + 1], [c + "'", 3 * k + 2]]));
+    // each row's bound is its own HTR subset limit, which may run past the slider
+    const capM = new Map(), capOfRow = i => { if(!subOn) return drDepth; const k = p.sub[i] * 32 + p.e[i]; let v = capM.get(k);
+      if(v === undefined) capM.set(k, v = A.subLimit(subLim, SUBS[p.sub[i]], p.e[i])); return v; };
+    const has = (a, b, mv) => { for(let i = a; i + mv.length <= b; i++){ let j = 0; while(j < mv.length && p.mv[i + j] === mv[j]) j++; if(j === mv.length) return true; } return false; };
+    const R = runs.map(r => ({ inv: r.inv, mv: r.mv.map(m => MN[m]) })), anyInv = R.some(r => r.inv);
+    const moves = i => { const a = p.off[i], m = a + p.nl[i], b = p.off[i + 1];
+      return R.every(r => anyInv ? (r.inv ? has(m, b, r.mv) : has(a, m, r.mv)) : has(a, m, r.mv) || has(m, b, r.mv)); };
+    const lens = new Set(), subs = new Set(), edgesOf = {}, sk = subf === 'all' ? null : SUBS.indexOf(subf), rows = [];
+    for(let i = 0; i < p.n; i++){
+      const l = len(i); if(l > capOfRow(i)) continue;
+      if(side !== 'all'){ const nl = p.nl[i], sd = nl && nl < l ? 'niss' : nl < l ? 'i' : 'n'; if(sd !== side) continue; }
+      if(axf !== 'all' && AX[p.fc[i] >= 0 ? p.fc[i] : p.ax[i]] !== axf) continue;
+      lens.add(l); if(p.sub[i] >= 0){ subs.add(p.sub[i]); if(p.e[i] >= 0) (edgesOf[SUBS[p.sub[i]]] = edgesOf[SUBS[p.sub[i]]] || new Set()).add(p.e[i]); }
+      if(lenf !== 'all' && l !== lenf) continue;
+      if(sk != null && p.sub[i] !== sk) continue;
+      if(edgef !== 'all' && p.e[i] !== edgef) continue;
+      if(R.length && !moves(i)) continue;
+      if(need && !(mask && (need === 'any' ? mask[i] : mask[i] & need))) continue;
+      rows.push(i);
+    }
+    // the rows are in order of moves already; the other orders keep it within a group
+    const ord = SUBS.map(n => { const i = SUB_ORD.indexOf(n); return (i < 0 ? 99 : i) * 20; });
+    const kf = { axis: i => p.fc[i] >= 0 ? p.fc[i] : p.ax[i], side: i => { const l = len(i), nl = p.nl[i]; return nl && nl < l ? 2 : nl < l ? 1 : 0; },
+                 sub: i => (p.sub[i] < 0 ? 1980 : ord[p.sub[i]]) + Math.max(0, p.e[i]) }[sort];
+    let out = rows;
+    if(kf){ const g = new Map(); for(const i of rows){ const k = kf(i); if(!g.has(k)) g.set(k, []); g.get(k).push(i); }
+      out = [].concat(...[...g.keys()].sort((x, y) => x - y).map(k => g.get(k))); }
+    c.key = key; c.mask = mask; return (c.out = { rows: out, lens: [...lens], subs: [...subs].map(k => SUBS[k]), edgesOf });
+  };
+  const drRowAt = i => ({ ...A.rowAt(raw.pack, i), goal: 'DR', ix: i });
   const Controls = ({ lens, fam, subs = [], edgesOf = {} }) => {
     const lenf = lenfOf[fam] ?? 'all', setLenf = v => setLenfOf(o => ({ ...o, [fam]: v }));
     const subf = subfOf[fam] ?? 'all', setSubf = v => { setSubfOf(o => ({ ...o, [fam]: v })); setEdgefOf(o => ({ ...o, [fam]: 'all' })); };
@@ -1108,14 +1139,21 @@ export default function DRFinderPlus(){
   const [mq,setMq]=useState('');
   // All results as CSV: the rows now listed (after the filters), one per line
   const [csvDone,setCsvDone]=useState('');
-  const csvOf = rows => {
+  const csvOf = (rows, head1 = true) => {
     const q = v => { const t = String(v == null ? '' : v); return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
     const head = ['solution', 'type', 'moves', 'side', 'scramble'];
-    return [head.join(','), ...rows.map(x => [A.fmt(x), typeOf(x), x.len, SIDE_LABEL[x.side] || x.side, resScr].map(q).join(','))].join('\n');
+    return [...(head1 ? [head.join(',')] : []), ...rows.map(x => [A.fmt(x), typeOf(x), x.len, SIDE_LABEL[x.side] || x.side, resScr].map(q).join(','))].join('\n');
   };
+  // a long list a part at a time, so the page goes on answering
+  const CSV_N = 3000;
+  const csvLong = async (rows, full) => { const o = [];
+    for(let i = 0; i < rows.length; i += CSV_N){ o.push(csvOf(full(rows.slice(i, i + CSV_N)), !i)); await new Promise(r => setTimeout(r, 0)); }
+    return o.join('\n'); };
   // All results: only the rows a first step reads through (EO, wrong-axis EO, ...), read
   // with that route alone switched on and the rest of the settings as they are
   const [fromOf,setFromOf]=useState({});
+  // (settings are compared by their values)
+  const valKey = o => JSON.stringify(o, (k, v) => v === Infinity ? 'inf' : v);
   // the DR reading settings (as Best solutions reads them), for the from filter and the recon
   const drLimR = { eo:eoMax, rzp:rzpMax, dr:drDepth, waEo, waRzp,
     stepR, stepD, rzpS, drS, drPer: drPerV, waRzpS, efRzpS, stepW, stepF, waTrg, waUseRZP: waRzpOn,
@@ -1156,46 +1194,27 @@ export default function DRFinderPlus(){
   // RZP within the RZP settings (the settings as they are, the first of the tries)
   const [rzpFOf,setRzpFOf]=useState({});
   const rzpNow = !!rzpFOf[ltab];
-  const kindsOf = tries => {
-    const m = new Map(), key = (g, x) => g + '|' + A.fmt(x);
-    try{
-      if(ltab === 'DR' && raw){
-        const km = A.drKinds(raw.list, tries.dr, raw.scramble);
-        for(const [x, ks] of km) m.set(key('DR', x), ks);
-      } else if(ltab === 'Xs' && res){
-        for(const g of ['fe1s','fe2s','fe3s']) if(res[g]) for(const x of res[g].list){
-          let r = null;
-          for(const XS of tries.xs){ try{ r = A.xsRead({ ...x, goal: g }, resScr, XS); }catch(e){} if(r) break; }
-          const ks = new Set(r ? ['seo'] : []);
-          // CO first: within the CO moves and NISS, whether or not the CO way in is on
-          if(coRead(x.nm, x.im, { ...xsSet.co, on: true })) ks.add('co');
-          m.set(key(g, x), ks);
-        }
-      } else if(ltab === 'ps' && res && res.pseudo){
-        for(const [x, ks] of A.psKinds(res.pseudo.list, tries.ps, resScr)) m.set(key('pseudo', x), ks);
-      } else if(ltab === 'zc' && res){
-        for(const g of ['0c2e','0c4e','0c8e']) if(res[g]) for(const x of res[g].list){
-          const ks = new Set(), xg = { ...x, goal: g };
-          for(const Z of tries.zc){
-            try{ if(A.zcRead(xg, resScr, { ...Z, eoOn: true, shOn: false })) ks.add('eo'); }catch(e){}
-            try{ if(A.zcRead(xg, resScr, { ...Z, eoOn: false, shOn: true })) ks.add('sh'); }catch(e){}
-          }
-          m.set(key(g, x), ks);
-        }
-      }
-    }catch(e){}
-    return m;
-  };
-  const fromKinds = useMemo(() => {
-    if((fromNow === 'all' && !rzpNow) || !A || (!res && !raw)) return null;
-    return {
-      loose: fromNow !== 'all' && !rzpNow ? kindsOf({ dr: drTries, xs: xsTries, ps: psTries, zc: zcTries }) : null,
-      strict: rzpNow ? kindsOf({ dr: [drLimR], xs: [xsSet], ps: [psSet], zc: [zcSet] }) : null };
-  }, [fromNow, rzpNow, ltab, A, res, raw, resScr, JSON.stringify(qtE), eoMax, rzpMax, drDepth, waEo, waRzp,
-      stepR, stepD, rzpS, drS, drPerOn, drPer, drPerSame, JSON.stringify(drPerR), waRzpS, efRzpS, stepW, stepF, waTrg, waRzpOn, nissEO, niss68, rzpBefore, rzpBy, rzpByLen, rzpByN, rzpDuring, trg, armSw, armMode, armPct, armSet, JSON.stringify(armForce),
-      pairEO, pairEOMax, useRZP, efEom, efRzp, efTrg, efTOff.join(), subLimE, xsKey, zcKey, JSON.stringify(psSet)]);
-  const kindsAt = x => { if(!fromKinds) return null;
-    return (fromKinds.strict || fromKinds.loose).get(x.goal + '|' + A.fmt(x)) || new Set(); };
+  // Read in a worker (a long list takes seconds): the masks of the last question asked, kept
+  // for the settings met before
+  const kdRef = useRef({ m: new Map(), run: null, ids: new WeakMap(), n: 0 }), [, kdTick] = useState(0);
+  const kdNeed = !!A && (fromNow !== 'all' || rzpNow) && (ltab === 'DR' ? !!raw : !!res);
+  const kdGs = { Xs: ['fe1s','fe2s','fe3s'], ps: ['pseudo'], zc: ['0c2e','0c4e','0c8e'] }[ltab] || [];
+  const kdTry = !kdNeed ? null : ltab === 'DR' ? (rzpNow ? [drLimR] : drTries) : ltab === 'Xs' ? (rzpNow ? [xsSet] : xsTries)
+              : ltab === 'ps' ? (rzpNow ? [psSet] : psTries) : (rzpNow ? [zcSet] : zcTries);
+  const kdId = l => { const K = kdRef.current; if(!K.ids.has(l)) K.ids.set(l, ++K.n); return K.ids.get(l); };
+  const kdKey = !kdNeed ? '' : ltab + '|' + (ltab === 'DR' ? raw.sid : kdGs.map(g => res[g] ? kdId(res[g].list) : 0).join()) + '|' + valKey([kdTry, ltab === 'Xs' ? xsSet.co : 0]);
+  useEffect(() => { const K = kdRef.current; if(!kdKey || K.m.has(kdKey) || K.run) return;
+    const done = v => { K.run = null; if(v){ if(K.m.size > 12) K.m.delete(K.m.keys().next().value); K.m.set(kdKey, v); } kdTick(t => t + 1); };
+    const lists = Object.fromEntries(kdGs.filter(g => res && res[g]).map(g => [g, res[g].list.map(({ nm, im, axis, len, layer, coColor, coFace }) => ({ nm, im, axis, len, layer, coColor, coFace }))]));
+    K.run = ltab === 'DR' ? askRows(raw, 'kinds', { lims: kdTry }) : callEngine('famKinds', { scr: resScr, lists, tries: kdTry, co: xsSet.co }, null, null, laneOf(ltab === 'Xs' ? 'xs' : ltab));
+    K.run.then(v => done(ltab === 'DR' ? { dr: v || new Uint8Array(0) }
+      : { at: new Map(kdGs.filter(g => lists[g]).flatMap(g => lists[g].map((x, i) => [g + x.axis + '|' + A.fmt(x), v[g][i]]))) }), e => done(String(e && e.message) === STOPPED ? null : { dr: new Uint8Array(0), at: new Map() })); });
+  const kdNow = kdKey ? kdRef.current.m.get(kdKey) : null, kdBusy = !!kdKey && !kdNow;
+  // the kinds' bits (see drKindsG, famKinds)
+  const kdBits = { DR: { eo: 1, wa: 2, ef: 4 }, Xs: { seo: 1, co: 2 }, ps: { eo: 1, z: 2 }, zc: { eo: 1, sh: 2 } }[ltab];
+  const kindsAt = x => { if(!kdKey) return null; if(!kdNow) return new Set();
+    const v = x.goal === 'DR' ? kdNow.dr[x.ix] : kdNow.at.get(x.goal + x.axis + '|' + A.fmt(x));
+    return new Set(Object.keys(kdBits).filter(k => v & kdBits[k])); };
   const fromOK = x => {
     const ks = kindsAt(x);
     if(!ks) return true;
@@ -1260,7 +1279,7 @@ export default function DRFinderPlus(){
     setPick(k);
     if(rowRes[k] !== undefined) return;
     setRowRes(o => ({ ...o, [k]: 'busy' }));
-    const { __ff, __fp, __zf, __zp, __xr, __tw, ...xc } = x;
+    const { __ff, __fp, __zf, __zp, __o, ...xc } = x;
     callEngine('rowFin', { x: xc, scr: resScr, g: x.goal, qt: qtEOf(famOf(x.goal)), fx: xsFx,
                            set: zcSet, zfx: zcFx, lab: rowLab(x),
                            from: fromOfRow(x), drLim: drLimR, xsSet, psSet,
@@ -1273,11 +1292,14 @@ export default function DRFinderPlus(){
   // called as a function, not as <List/>: a component made anew on every render would be
   // mounted afresh each time, and the search box would lose its focus after every letter
   const List = ({goals,name}) => {
-    const rows = listOf(goals, true).filter(x => matchMoves(x, mqRuns) && fromOK(x));
-    const every = listOf(goals, true, true);
-    const lens = [...new Set(every.map(x=>x.len))];
-    const subs = [...new Set(every.map(x=>x.subset).filter(Boolean))];
-    const edgesOf = {}; for(const x of every) if(x.subset && x.htrE != null) (edgesOf[x.subset] = edgesOf[x.subset] || new Set()).add(x.htrE);
+    const isDR = goals[0] === 'DR', dl = isDR ? drRows(mqRuns, kdNow && kdNow.dr, !kdKey ? 0 : fromNow === 'all' ? 'any' : kdBits[fromNow]) : null;
+    const rows = isDR ? dl.rows : listOf(goals, true).filter(x => matchMoves(x, mqRuns) && fromOK(x));
+    const every = isDR ? null : listOf(goals, true, true);
+    const lens = isDR ? dl.lens : [...new Set(every.map(x=>x.len))];
+    const subs = isDR ? dl.subs : [...new Set(every.map(x=>x.subset).filter(Boolean))];
+    const edgesOf = isDR ? dl.edgesOf : {}; if(!isDR) for(const x of every) if(x.subset && x.htrE != null) (edgesOf[x.subset] = edgesOf[x.subset] || new Set()).add(x.htrE);
+    // (the DR rows are numbers until they are shown or written out)
+    const full = q => isDR ? q.map(drRowAt) : q;
     const n = show[name] || 40;
     // has this family been searched for the scramble now in the box?
     const searched = sameScr && goals.some(g =>
@@ -1297,25 +1319,27 @@ export default function DRFinderPlus(){
           <Help k="mq" name="Search by moves"/>
         </div>
         <div className="list-hd">
-          <p className="stat" role="status">{rows.length.toLocaleString()} results{mq ? ' for "' + mq + '"' : ''}</p>
+          <p className="stat" role="status" data-reading={kdBusy || undefined}>{kdBusy ? '…' : rows.length.toLocaleString() + ' results'}{mq ? ' for "' + mq + '"' : ''}</p>
           <span className="csv-bt">
             <button type="button" className="ghost" disabled={!rows.length} onClick={()=>{
-              try{ copyText(csvOf(rows)); setCsvDone('copy'); setTimeout(()=>setCsvDone(''), 1200); }catch(e){} }}>
+              const ok = () => { setCsvDone('copy'); setTimeout(()=>setCsvDone(''), 1200); };
+              if(rows.length > CSV_N && copyLater(csvLong(rows, full), ok)) return;
+              try{ copyText(csvOf(full(rows))); ok(); }catch(e){} }}>
               {csvDone === 'copy' ? 'Copied' : 'Copy CSV'}</button>
-            <button type="button" className="ghost" disabled={!rows.length} onClick={()=>{
-              const blob = new Blob([csvOf(rows)], { type: 'text/csv' });
+            <button type="button" className="ghost" disabled={!rows.length} onClick={async ()=>{
+              const blob = new Blob([rows.length > CSV_N ? await csvLong(rows, full) : csvOf(full(rows))], { type: 'text/csv' });
               const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
               a.download = (name + ' results.csv').replace(/[^A-Za-z0-9 ._-]/g, ''); a.click();
               setTimeout(() => URL.revokeObjectURL(a.href), 1000); }}>Download CSV</button>
           </span>
         </div>
         {rows.length===0
-          ? <div className="empty"><span>{searched ? 'No results' : 'Not searched'}</span></div>
+          ? <div className="empty"><span>{kdBusy ? '…' : searched ? 'No results' : 'Not searched'}</span></div>
           : <>
               <div className="tbl" role="group" aria-label={rows.length.toLocaleString() + ' results. Press one for its finish.'}>
                 <div className="tr th" aria-hidden="true"><span>solution</span><span>type</span>
                   <span className="n">moves</span><span>side</span></div>
-                {rows.slice(0,n).map((x,i)=>{ const k = rowKey(x), sel = pick === k, rr0 = rowRes[k],
+                {full(rows.slice(0,n)).map((x,i)=>{ const k = rowKey(x), sel = pick === k, rr0 = rowRes[k],
                   rr = rr0 && typeof rr0 === 'object' && fromOfRow(x) === 'co' ? { ...rr0, coFirst: true } : rr0;
                   return (<Fragment key={i}>
                     <div className={'tr pick' + (sel ? ' sel' : '')} role="button" tabIndex={0} aria-expanded={sel}
@@ -1345,9 +1369,6 @@ export default function DRFinderPlus(){
   // change - no re-search, just a re-reading
   // only a stage setting or a new search changes the reading, so switching tabs (also
   // while a search runs) reuses it
-  // The settings are compared by their values: this page is drawn again on every step of the
-  // progress, and reading a list takes from 0.1 to some seconds.
-  const valKey = o => JSON.stringify(o, (k, v) => v === Infinity ? 'inf' : v);
   const verbL = { eo:eoMax, rzp:rzpMax, dr:drDepth, waEo, waRzp,
                   stepR, stepD, rzpS, drS, drPer: drPerV, waRzpS, efRzpS, stepW, stepF, waTrg, waUseRZP: waRzpOn,
                   nissEO, niss68, rzpBefore, rzpBeforeBy: rzpBy, rzpBeforeLen: rzpByLen, rzpBeforeN: rzpByN,
@@ -1355,10 +1376,22 @@ export default function DRFinderPlus(){
                   pairEO, pairEOMax, useRZP, eoFree,
                   efEom, efRzp, efTrg, efTOff, subLim:subLimE,
                   edh, wrongAxis, qt: qtE, brk: brkE, span: spanE, ...drmLims };
-  const verb = useMemo(() => {
-    if(!raw || !A) return null;
-    try{ return A.verbalise(raw.list, verbL, raw.scramble); }catch(e){ return []; }
-  }, [raw, A, valKey(verbL)]);
+  // The worker that holds the rows reads them (up to a few seconds for a long list).  Each
+  // reading is kept by its settings, so going back to a setting costs nothing; meanwhile the
+  // last one stays (dimmed), and of settings changed in a row only the last is read.
+  const rd = useRef({ sid: null, m: new Map(), run: {}, last: {} }), [, rdTick] = useState(0);
+  const askRead = (r, kind, lim) => {
+    const Q = rd.current, key = kind + valKey(lim);
+    if(Q.sid !== r.sid) rd.current = { sid: r.sid, m: new Map(), run: {}, last: {} };
+    const T = rd.current;
+    if(T.m.has(key)) return Promise.resolve();
+    if(T.run[kind]) return T.run[kind];
+    const end = v => { T.run[kind] = null; if(v){ if(T.m.size > 60) T.m.delete(T.m.keys().next().value); T.m.set(key, v); } rdTick(t => t + 1); };
+    return (T.run[kind] = askRows(r, 'read', { lim }).then(v => end(v || []), e => end(String(e && e.message) === STOPPED ? null : [])));
+  };
+  const readOf = (kind, lim) => { const T = rd.current; if(!raw || T.sid !== raw.sid) return null;
+    const v = T.m.get(kind + valKey(lim)); if(v) T.last[kind] = v; return v || null; };
+  const verbNow = readOf('main', verbL), verb = !raw ? null : verbNow || (rd.current.sid === raw.sid && rd.current.last.main) || null;
   // EO -> AR -> DR, read on its own (the other routes off), so its best is its own even
   // where a solution also reads as EDH
   const verbArL = { eo:arE.max, rzp:rzpMax, dr:drDepth, waEo, waRzp,
@@ -1367,10 +1400,9 @@ export default function DRFinderPlus(){
                     eoFree: false, edh: false, wrongAxis: false,
                     ar: true, arStep, arS, arMax, arBefore, arDuring,
                     efEom, efRzp, efTrg, efTOff, subLim:subLimE, qt: qtE, brk: brkE, span: spanE };
-  const verbAr = useMemo(() => {
-    if(!raw || !A || !arOn) return null;
-    try{ return A.verbalise(raw.list, verbArL, raw.scramble); }catch(e){ return []; }
-  }, [raw, A, arOn, arOn && valKey(verbArL)]);
+  const verbArNow = arOn ? readOf('ar', verbArL) : null, verbAr = !raw || !arOn ? null : verbArNow || (rd.current.sid === raw.sid && rd.current.last.ar) || null;
+  const reading = !!raw && (!verbNow || (arOn && !verbArNow));
+  useEffect(() => { if(!raw) return; if(!verbNow) askRead(raw, 'main', verbL); if(arOn && !verbArNow) askRead(raw, 'ar', verbArL); });
   // the best pseudo DR reached from an EO, with its shortest finish; only the best is
   // shown, since the finish search is bounded by it and a +1 list would not be complete
   // worked out with the search (it takes a few seconds), for the EO settings of that search
@@ -1474,11 +1506,11 @@ export default function DRFinderPlus(){
         if(!on[g] || !res[g]) continue;
         for(const x of res[g].list){
           if(x.len > lim[g]) continue;
+          const f = fin && x.__zf && x.__zf.lanes ? x.__zf[l] : null;
+          if(!f) continue;
           let r = null;
           try{ r = A.zcRead({ ...x, goal: g }, resScr, st); }catch(e){}
-          if(!r) continue;
-          const f = fin && x.__zf && x.__zf.lanes ? x.__zf[l] : null;
-          if(f) all.push({ ...f, goal: g, axis: x.axis, eo: r.eo, kind: r.kind });
+          if(r) all.push({ ...f, goal: g, axis: x.axis, eo: r.eo, kind: r.kind });
         }
       }
       // with "Prefer triggers", the solutions whose DR step ends in a trigger come first
@@ -1495,8 +1527,14 @@ export default function DRFinderPlus(){
   // each way in on its own: s (Slice EO -> RZP-Xs) and c (CO first)
   const xsBy = (() => {
     const xsRows = xsSearched && A ? listOf(XS_GOALS) : [];
-    const grp = all => { all.sort((u, v) => u.total - v.total);
-      const b = all.length ? all[0].total : 0;
+    // the finished rows a way in reads (rd), up to the best + 1: in order of their totals, so
+    // the longer ones are not read
+    const first = (rows, rd, mk) => { const all = []; let b = 0;
+      for(const x of rows.filter(x => x.__ff).sort((u, v) => u.__ff.total - v.__ff.total)){
+        if(all.length && x.__ff.total > b + 1) break;
+        const r = rd(x); if(!r) continue;
+        if(!all.length) b = x.__ff.total;
+        all.push(mk(x, r)); }
       return { all, best: b, opt: all.filter(q => q.total === b), plus: all.filter(q => q.total === b + 1) }; };
     const fixLine = f => [f.fixText || '.', 'slice fix \u2192 DR (' + AX[f.axis] + ', '
                              + f.sub.name + ',' + f.sub.edges + 'e)', f.drLen];
@@ -1505,15 +1543,14 @@ export default function DRFinderPlus(){
     const out = {};
     if(xsOnR){
       // from one RZP-Xs: only the rows up to its shortest + span (rows read through it)
-      const xsSp = spanOfF('xs');
-      const rows = xsRows.filter(x => x.__xr);
-      const use = xsSp == null ? rows : A.spanKeep(rows, x => A.prefixKey(x.__xr.lines.slice(0, -1)), x => x.len, xsSp);
-      out.s = grp(use.filter(x => x.__ff).map(x => { const r = x.__xr, f = x.__ff, k = r.lines.length - 1;
-        return { lines: [...A.feLines(x, f, [...r.lines.slice(0, k), [r.lines[k][0], famRowLab(x), x.len]]), fixLine(f)], goal: x.goal, axis: x.axis, ...finOf(f) }; }));
+      const xsSp = spanOfF('xs'), rd = x => xrOf(x.__o.goal ? x.__o : (x.__o.goal = x.goal, x.__o));
+      const use = xsSp == null ? xsRows : A.spanKeep(xsRows.filter(rd), x => A.prefixKey(rd(x).lines.slice(0, -1)), x => x.len, xsSp);
+      out.s = first(use, rd, (x, r) => { const f = x.__ff, k = r.lines.length - 1;
+        return { lines: [...A.feLines(x, f, [...r.lines.slice(0, k), [r.lines[k][0], famRowLab(x), x.len]]), fixLine(f)], goal: x.goal, axis: x.axis, ...finOf(f) }; });
     }
     if(xsCoOn)
-      out.c = grp(xsRows.filter(x => x.__ff && coOf(x)).map(x => { const f = x.__ff;
-        return { coFirst: true, lines: [...A.feLines(x, f, [[A.fmt(x), famRowLab(x), x.len]]), fixLine(f)], goal: x.goal, axis: x.axis, ...finOf(f) }; }));
+      out.c = first(xsRows, coOf, x => { const f = x.__ff;
+        return { coFirst: true, lines: [...A.feLines(x, f, [[A.fmt(x), famRowLab(x), x.len]]), fixLine(f)], goal: x.goal, axis: x.axis, ...finOf(f) }; });
     return out;
   })();
   const xs = xsBy.s && xsBy.s.all.length ? xsBy.s : xsBy.c || xsBy.s || { all: [], best: 0, opt: [], plus: [] };
@@ -1978,11 +2015,11 @@ export default function DRFinderPlus(){
         {tab==='opt' && <div className={'bgrid' + (pref.best2 ? ' two' : '')}><div className="bgrid-in">
           {/* two columns run top to bottom (EDH, wrong-axis DR, EO-free, ...), the break where
               the two halves are about the same height */}
-          <div className="bfam">
+          <div className={'bfam' + (reading ? ' rding' : '')} data-reading={reading || undefined} aria-busy={reading}>
           {groups.map(g => g.all.length
             ? <Fragment key={g.id}>{Best({ id: g.id, name: g.name, g: g, stale: drStale && staleNote })}</Fragment>
             : <Empty key={g.id} name={g.name}
-                     msg={busy && (!raw || raw.list.length === 0 || drPartial) ? '\u2026'
+                     msg={(busy && (!raw || raw.n === 0 || drPartial)) || (raw && !(g.own ? verbAr : verb)) ? '\u2026'
                           : raw ? (drStale && staleNote ? 'Old settings' : 'No solution') : 'Not searched'}/>)}
           </div>
 

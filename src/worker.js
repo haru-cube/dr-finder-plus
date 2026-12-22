@@ -6,22 +6,69 @@ import { __drEngine } from "./engine.js";
 // source; the page keeps answering clicks meanwhile.  Every job also has a main-thread
 // version, used whenever a worker cannot be started or fails, so nothing depends on it.
 export function __drWorkerMain(){
-  const A = self.__DRCORE;
+  const A = self.__DRCORE, live = new Map();
+  // The large finish tables (83 MB, some 30 MB on disk) are kept in the browser's storage, so the next visit,
+  // and the workers after a Stop, take them from there instead of building them (some seconds).
+  // They carry a version and a checksum; whatever goes wrong - no storage, no room, a damaged
+  // or older copy - they are built as before.
+  const db = () => new Promise((res, rej) => { const r = indexedDB.open('drfp-tables', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('t'); r.onsuccess = () => res(r.result); r.onerror = r.onblocked = () => rej(r.error); });
+  const req = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+  const tabTake = async () => { try{ const d = await db();
+      try{ const v = await req(d.transaction('t').objectStore('t').get('finish'));
+        return !!v && v.ver === A.tabs.ver && v.sum === A.tabs.sum(v.t) && A.tabs.in(v.t); } finally{ d.close(); } }catch(e){ return false; } };
+  const tabKeep = async () => { try{ const d = await db(); try{ const t = A.tabs.out(), x = d.transaction('t', 'readwrite');
+      x.objectStore('t').put({ ver: A.tabs.ver, sum: A.tabs.sum(t), t }, 'finish');
+      await new Promise((res, rej) => { x.oncomplete = res; x.onerror = x.onabort = () => rej(x.error); }); } finally{ d.close(); } }catch(e){} };
+  // A worker's first warm job.  On a first visit one worker builds the tables and keeps them;
+  // the others wait for that and take them over, instead of all building the same at once.
+  // One that waited in vain (nothing could be kept) builds its own without holding the rest up.
+  let fresh = true;
+  const warmBy = run => { if(!fresh) return run(); fresh = false;
+    const L = self.navigator && navigator.locks, name = 'drfp-tables';
+    return new Promise((res, rej) => {
+      const go = async (got, keep) => { const r = run(); r.then(res, rej); await r; if(!got) await keep(); };
+      const own = async () => go(await tabTake(), tabKeep);
+      tabTake().then(got => got || !L ? go(got, tabKeep)
+        : L.request(name, { ifAvailable: true }, l => l && own().then(() => true))
+           .then(ok => ok || L.request(name, () => {}).then(tabTake).then(g => go(g, () => L.request(name, { ifAvailable: true }, l => l && tabKeep())))))
+       .catch(rej); }); };
   self.onmessage = (ev) => {
     const { id, op, a } = ev.data;
-    try{
-      self.postMessage({ id, ok:true, out: __drJob(A, op, a,
-        (label, frac) => self.postMessage({ id, progress: label, frac })) });
-    }catch(e){ self.postMessage({ id, ok:false, err: String((e && e.message) || e) }); }
+    // what another worker has found for the same work (see feFin)
+    if(op === 'bound'){ const c = live.get(id); if(c) c.b = a; return; }
+    const ctx = { b: null, tell: b => self.postMessage({ id, tell: b }) };
+    live.set(id, ctx);
+    const run = () => __drRun(A, op, a, (label, frac) => self.postMessage({ id, progress: label, frac }), ctx);
+    (op === 'warm' ? warmBy(run) : run()).then(
+      out => { live.delete(id); self.postMessage({ id, ok:true, out }, out && out.mv && out.off ? A.packBuffers(out) : []); }).catch(
+      e => {   // (also when the answer itself could not be sent: the page then does the job)
+        live.delete(id); self.postMessage({ id, ok:false, err: String((e && e.message) || e) }); });
   };
+}
+// A job, stopping for a moment every 25 ms where it can (__drJobG's yields): meanwhile the
+// worker answers short questions - a reading, a finish - that come during a long finishing job
+export async function __drRun(A, op, a, prog, ctx){
+  const g = __drJobG(A, op, a, prog, ctx), now = () => performance.now();
+  let t = now(), r = g.next();
+  while(!r.done){
+    if(now() - t > 25){
+      const st = A.prState();
+      await new Promise(res => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); res(); }; c.port2.postMessage(0); });
+      A.prState(st); t = now();
+    }
+    r = g.next();
+  }
+  return r.value;
 }
 // one unit of search work; runs the same way in the worker and on the page
 // prog(label, frac): a new status line (or null to keep it) and how far the job is (0..1)
-export function __drJob(A, op, a, prog){
+export function __drJob(A, op, a, prog){ return A.runGen(__drJobG(A, op, a, prog)); }
+export function* __drJobG(A, op, a, prog, ctx){
   // build one family's pruning tables ahead of time (a one-move search does just that)
-  // (and the finish's own, for the families that are finished in the worker)
-  if(op === 'warm'){ A.run('', { goals:[a.g], max:{[a.g]:1}, niss:false });
-    if(a.g !== 'DR'){ A.warmFinish(); A.warmQt(); } return null; }
+  // (and the finish's own: every family's rows are finished in its worker, DR's too)
+  if(op === 'warm'){ A.run('', { goals:[a.g], max:{[a.g]:1}, niss:false }); yield;
+    A.warmFinish(); yield; A.warmQt(); return null; }
   const frac = (b, s) => f => prog(null, b + s * f);
   if(op === 'rowFin') return A.rowFinish(a.x, a.scr, a.g, a);
   if(op === 'allFin') return A.allFinish(a.scr, a.n, a.i, a.L, a.cap, a.kp, a.side, a.o);
@@ -59,13 +106,13 @@ export function __drJob(A, op, a, prog){
     const N = Math.max(1, rows.length);
     prog('finishing DR-Xs \u2014 slice fixes', 0);
     const fx = a.fx || A.FX_DEF;
-    rows.forEach((r, j) => {
+    for(let j = 0; j < rows.length; j++){ const r = rows[j]; yield;
       try{ r.ord = A.fePool(r.x, a.scr, r.g, fx).lb; }catch(e){ r.ord = 99; }
       // with no limit a longer fix may beat the pool's bound: it orders the rows but
       // never drops one (each row's own exact pass prunes against the cap instead)
       r.lb = fx.mode === 'none' ? 0 : r.ord;
       prog(null, 0.25 * (j + 1) / N);
-    });
+    }
     rows.sort((u, v) => u.ord - v.ord);
     // A finish made with other finishing settings (x.__ffK) comes only when those were at
     // least as wide as these (a narrower slice fix or qt limit now; the page sees to that).
@@ -107,15 +154,16 @@ export function __drJob(A, op, a, prog){
       x.__ffCap = cap;
       if(f) for(const l of r.ln) if(f.total < best[l]) best[l] = f.total;
     };
-    rows.forEach((r, j) => {
+    for(let j = 0; j < rows.length; j++){ const r = rows[j]; yield;
       if(j % 5 === 0) prog('finishing DR-Xs \u2014 ' + j + ' / ' + rows.length, 0.25 + 0.7 * j / N);
       fin(r, Math.min(best.s, best.c) + 1, 0.25 + 0.7 * j / N, 0.25 + 0.7 * (j + 1) / N);
-    });
+    }
     // each way in: its rows not yet known up to its own best + 1
     for(const l of ['s', 'c']){
       const L = rows.filter(r => r.ln.includes(l));
       for(let k = 0; k < L.length; k++){
         if(known(L[k].x) >= best[l] + 1) continue;
+        yield;
         prog('finishing DR-Xs \u2014 checking', 0.95 + 0.05 * k / L.length);
         fin(L[k], best[l] + 1, 0.95, 0.95);
       }
@@ -125,6 +173,33 @@ export function __drJob(A, op, a, prog){
     if(a.key) for(const g of gs) for(const x of a.lists[g]) x.__ffK = a.key;
     prog(null, 1);
     return a.lists;
+  }
+  // the same work a few rows at a time, for several workers (see feSplit): first which ways in
+  // read each row and the bound its slice fixes give, then the finishes
+  if(op === 'feOrd'){
+    const fx = a.fx || A.FX_DEF, co = a.xs && a.xs.co, out = [], { coRead } = __coLib();
+    for(const { g, x } of a.rows){ yield;
+      const ln = [];
+      if(a.xs && (a.xs.on || (co && co.on))){ let r = null;
+        if(a.xs.on){ try{ r = A.xsRead({ ...x, goal: g }, a.scr, a.xs); }catch(e){} }
+        if(r) ln.push('s');
+        if(co && co.on && coRead(x.nm, x.im, co) && !A.viaDR(x, a.scr)) ln.push('c'); }
+      else ln.push('s');
+      let ord = 99, keep = false;
+      if(ln.length){
+        try{ ord = A.fePool(x, a.scr, g, fx).lb; }catch(e){}
+        if(a.key && x.__ffK !== undefined && x.__ffK !== a.key && x.__ff){ let q0 = null; try{ q0 = JSON.parse(x.__ffK)[0]; }catch(e){}
+          keep = A.feStill(x, a.scr, g, fx, a.qt, q0); }
+        delete x.__fp;
+      }
+      out.push({ ln, ord, keep });
+    }
+    return out;
+  }
+  if(op === 'feRow'){
+    let f = null;
+    try{ f = A.feFinish(a.x, a.scr, a.g, a.fx || A.FX_DEF, a.qt, a.cap, a.brk); }catch(e){}
+    return f || null;
   }
   if(op === 'zcFin'){
     // DR-0cXe: the DR step and the optimal finish, for the rows the route reads, hopeful
@@ -161,15 +236,15 @@ export function __drJob(A, op, a, prog){
     const N = Math.max(1, rows.length);
     // one DR-step pool per row, shared by its ways in
     const pools = new Map();
-    rows.forEach((r, j) => {
+    for(let j = 0; j < rows.length; j++){ const r = rows[j]; yield;
       if(j % 5 === 0) prog('finishing DR-0cXe — DR steps ' + j + ' / ' + rows.length, 0.4 * j / N);
       try{ let P = pools.get(r.x); if(!P){ P = A.zcPool(r.xg, a.scr, fx); pools.set(r.x, P); } else r.xg.__zp = P;
            r.ord = P.lb; r.trig = P.trig; }catch(e){ r.ord = 99; r.trig = false; }
-    });
+    }
     // rows with a trigger first (they are shown first), each group with its own bound
     rows.sort((u, v) => (v.trig - u.trig) || u.ord - v.ord);
     const best = { e: Infinity, s: Infinity }, bestT = { e: Infinity, s: Infinity };
-    rows.forEach((r, j) => {
+    for(let j = 0; j < rows.length; j++){ const r = rows[j]; yield;
       if(j % 5 === 0) prog('finishing DR-0cXe — ' + j + ' / ' + rows.length, 0.4 + 0.6 * j / N);
       const prev = r.x.__zf && r.x.__zf.lanes ? r.x.__zf[r.l] : undefined;   // kept from an earlier search
       let f = prev !== undefined ? prev : null;
@@ -183,33 +258,63 @@ export function __drJob(A, op, a, prog){
       put(r.x, r.l, f);
       if(f && f.total < best[r.l]) best[r.l] = f.total;
       if(f && f.trig && f.total < bestT[r.l]) bestT[r.l] = f.total;
-    });
+    }
     for(const [x, o] of out) x.__zf = o;
     prog(null, 1);
     return a.lists;
   }
-  if(op === 'DR') return A.run(a.scr, { ...a.opt, onFrac: frac(0, 1) }).DR.list;
+  // DR: one axis; with a.sid its rows stay here and a pack of them is given (see drKeep)
+  if(op === 'DR'){ const L = A.run(a.scr, { ...a.opt, onFrac: frac(0, 1) }).DR.list;
+    return a.sid ? A.drKeep(a.sid, a.scr, a.opt.axes[0], L) : L; }
+  // the readings of those rows; null when they are not here (the worker was started again)
+  if(op === 'load'){ A.drLoad(a.sid, a.scr, a.pack, a.axes); return true; }
+  if(op === 'read') return A.drRead(a.sid, a.axes, a.lim);
+  if(op === 'kinds') return yield* A.drKindsG(a.sid, a.axes, a.lims);
+  // the first steps the rows of the other families read through (All results, from): for each
+  // family a bit mask a row, under any of the settings of a.tries
+  if(op === 'famKinds'){
+    const out = {}, { coRead } = __coLib();
+    for(const g of Object.keys(a.lists)){
+      const L = a.lists[g], m = out[g] = new Uint8Array(L.length);
+      if(g === 'pseudo'){
+        for(let i = 0; i < L.length; i += 50){ const part = L.slice(i, i + 50), ks = A.psKinds(part, a.tries, a.scr);
+          part.forEach((x, k) => { const s = ks.get(x); if(s) m[i + k] = (s.has('eo') ? 1 : 0) | (s.has('z') ? 2 : 0); }); yield; }
+        continue;
+      }
+      for(let i = 0; i < L.length; i++){ const x = { ...L[i], goal: g }; if(i % 20 === 0) yield;
+        if(/^fe/.test(g)){
+          for(const S of a.tries){ let r = null; try{ r = A.xsRead(x, a.scr, S); }catch(e){} if(r){ m[i] |= 1; break; } }
+          // CO first: within the CO moves and NISS, whether or not the CO way in is on
+          if(coRead(x.nm, x.im, { ...a.co, on: true })) m[i] |= 2;
+        } else for(const S of a.tries){
+          try{ if(A.zcRead(x, a.scr, { ...S, eoOn: true, shOn: false })) m[i] |= 1; }catch(e){}
+          try{ if(A.zcRead(x, a.scr, { ...S, eoOn: false, shOn: true })) m[i] |= 2; }catch(e){}
+        }
+      }
+    }
+    return out;
+  }
   // pseudo DR: each way in (EO, EO-0s8d) on its own, as Best solutions shows each one's
   // best: { key, val: { n: route, z: route } }
-  function psRoutes(list, ps, scr, f0){
+  function* psRoutes(list, ps, scr, f0){
     try{ const Ls = ps.lanes || {}, val = {};
          const ways = ['n', 'z'].filter(k => Ls[k] ? Ls[k].on !== false : k === 'n');
-         ways.forEach((k, i) => {
+         for(let i = 0; i < ways.length; i++){ const k = ways[i];
            const only = { ...ps, lanes: Object.fromEntries(['n', 'z'].map(m => [m, { ...(Ls[m] || {}), on: m === k }])) };
-           val[k] = A.withProg(() => A.pseudoRoute(list, only, scr), frac(f0 + (1 - f0) * i / ways.length, (1 - f0) / ways.length));
-         });
+           val[k] = yield* A.withProgG(A.pseudoRouteG(list, only, scr), frac(f0 + (1 - f0) * i / ways.length, (1 - f0) / ways.length));
+         }
          return { key: JSON.stringify(ps), val }; }
     catch(e){ return null; }
   }
   // the pseudo DR route again, for new settings, from the rows already found (no search of
   // the family; the short pass from the EOs runs again, it takes well under a second)
-  if(op === 'psRoute'){ prog('finishing pseudo DR', 0); return psRoutes(a.list, a.ps, a.scr, 0); }
+  if(op === 'psRoute'){ prog('finishing pseudo DR', 0); return yield* psRoutes(a.list, a.ps, a.scr, 0); }
   // the finishing work after the search gets its share of the bar
   const sh = a.g === 'pseudo' ? 0.55 : a.feMax ? 0.4 : 1;
   const r = A.run(a.scr, { ...a.opt, onFrac: frac(0, sh) })[a.g];
   if(a.g === 'pseudo'){
     prog('finishing pseudo DR from EO', sh);
-    r.route = psRoutes(r.list, a.ps, a.scr, sh);
+    r.route = yield* psRoutes(r.list, a.ps, a.scr, sh);
   }
   if(a.feMax){
     // DR-Xs: slice fix and finish for the shortest rows, cached on them
@@ -229,8 +334,9 @@ export const __Wpend = new Map();
 // search does not pay for them.  A search started meanwhile waits for at most the one
 // family being built.
 // [family, lane]: each lane's worker builds the tables its own jobs use
+export const drAt = x => __Wn >= 3 ? x : laneOf('dr');       // the worker that searches DR axis x
 export const WARM_ALL = [['DR', 'dr'], ['fe1s', 'xs'], ['pseudo', 'ps'], ['0c2e', 'zc'], ['0c4e', 'zc']];   // fe2s, fe3s share fe1s's tables
-export const __warmQ = WARM_ALL.slice();
+export const __warmQ = [];
 // Random scrambles come from a worker of their own, so a search or the table building in
 // the main worker never holds them up.  It starts building its tables when the page opens
 // and keeps three scrambles made ahead; a press of Random takes one at once and the worker
@@ -247,7 +353,7 @@ export let __scrFilling = null;
 export function scrWorker(){
   if(__SW || __SWbroken) return __SW;
   try{
-    const src = __drEngine.toString() + '\n__drEngine();\n' + __coLib.toString() + '\n' + __drJob.toString()
+    const src = __drEngine.toString() + '\n__drEngine();\n' + __coLib.toString() + '\n' + __drJobG.toString() + '\n' + __drRun.toString()
               + '\n(' + __drWorkerMain.toString() + ')();';
     const w = new Worker(URL.createObjectURL(new Blob([src], { type:'text/javascript' })));
     w.onmessage = ev => { const m = ev.data, p = __SWpend.get(m.id);
@@ -267,7 +373,13 @@ export function scrMake(){
     w.postMessage({ id, op:'scramble', a:{} }); });
 }
 // keep three made ahead (one job at a time)
+// (with three ready the worker is let go after a while: its tables are not needed until the
+// next one is, and building them takes about two seconds)
+let __SWrest = null;
 export function scrFill(){
+  clearTimeout(__SWrest);
+  if(!__scrFilling && __scrQ.length >= 3 && __SW)
+    __SWrest = setTimeout(() => { if(__SW && !__SWpend.size){ try{ __SW.terminate(); }catch(e){} __SW = null; } }, 20000);
   if(__scrFilling || __scrQ.length >= 3) return __scrFilling;
   __scrFilling = scrMake().then(t => { __scrFilling = null; if(t){ __scrQ.push(t); scrQSave(); } scrFill(); return t; },
                                 e => { __scrFilling = null; throw e; });
@@ -276,11 +388,13 @@ export function scrFill(){
 export let __warmOn = false;
 export function engineWarm(){
   if(__warmOn) return;
+  // (the DR axes are searched side by side with three workers or more)
+  __warmQ.length = 0; __warmQ.push(...(__Wn >= 3 ? [['DR', 1], ['DR', 2]] : []), ...WARM_ALL);
   __warmOn = true;
   // one queue per worker, run side by side; a worker with a job in hand is left alone
   const next = l => {
     if(__Wbroken) return;
-    const k = __warmQ.findIndex(([, kind]) => laneOf(kind) === l);
+    const k = __warmQ.findIndex(([, kind]) => (typeof kind === 'number' ? kind : laneOf(kind)) === l);
     if(k < 0) return;
     if([...__Wpend.values()].some(p => p.w === __Ws[l])){ setTimeout(() => next(l), 500); return; }
     const [g] = __warmQ.splice(k, 1)[0];
@@ -312,7 +426,7 @@ export function engineWorker(l = 0){
   if(__Wbroken) return null;
   if(__Ws[l]) return __Ws[l];
   try{
-    const src = __drEngine.toString() + '\n__drEngine();\n' + __coLib.toString() + '\n' + __drJob.toString()
+    const src = __drEngine.toString() + '\n__drEngine();\n' + __coLib.toString() + '\n' + __drJobG.toString() + '\n' + __drRun.toString()
               + '\n(' + __drWorkerMain.toString() + ')();';
     const url = URL.createObjectURL(new Blob([src], { type:'text/javascript' }));
     const w = new Worker(url);
@@ -350,15 +464,15 @@ export function stopEngine(){
   const ps = [...__Wpend.values()]; __Wpend.clear();
   for(const p of ps) p.rej && p.rej(new Error(STOPPED));
   // the tables are built again, lane by lane, while nothing else runs
-  __warmOn = false; __warmQ.length = 0; __warmQ.push(...WARM_ALL); setTimeout(engineWarm, 1500);
+  __warmOn = false; __warmQ.length = 0; setTimeout(engineWarm, 1500);
 }
 export function callEngine(op, a, onProg, onFrac, lane = 0){
   const A = typeof window!=='undefined' ? window.__DRCORE : null;
   // warming up is only worth it off the page; on the page it would just block it
   const local = op === 'warm' ? () => Promise.resolve(null)
                               : () => new Promise((res, rej) => setTimeout(() => {
-    try{ res(__drJob(A, op, a, (l, f) => { if(l != null && onProg) onProg(l);
-                                           if(f != null && onFrac) onFrac(f); })); }catch(e){ rej(e); }
+    __drRun(A, op, a, (l, f) => { if(l != null && onProg) onProg(l);
+                                  if(f != null && onFrac) onFrac(f); }).then(res, rej);
   }, 20));
   const w = engineWorker(lane);
   if(!w) return local();
@@ -368,6 +482,99 @@ export function callEngine(op, a, onProg, onFrac, lane = 0){
     try{ w.postMessage({ id, op, a }); }
     catch(e){ __Wpend.delete(id); local().then(res, rej); }
   });
+}
+
+// The DR rows on the page: the packs of the axes as one, shortest first (the axes in order),
+// so that row i is the worker's row i
+export function drJoin(packs){
+  const P = packs.filter(Boolean); if(!P.length) return null; if(P.length === 1) return P[0];
+  const n = P.reduce((m, p) => m + p.n, 0), t = P.reduce((m, p) => m + p.mv.length, 0), o = { n, off: new Uint32Array(n + 1), mv: new Uint8Array(t) };
+  const K = Object.keys(P[0]).filter(k => k !== 'n' && k !== 'off' && k !== 'mv');
+  for(const k of K) o[k] = new P[0][k].constructor(n);
+  const cnt = new Uint32Array(66); for(const p of P) for(let i = 0; i < p.n; i++) cnt[p.off[i + 1] - p.off[i] + 1]++;
+  for(let l = 1; l < 66; l++) cnt[l] += cnt[l - 1];
+  const at = P.map(p => new Uint32Array(p.n));
+  P.forEach((p, j) => { for(let i = 0; i < p.n; i++){ const l = p.off[i + 1] - p.off[i], r = at[j][i] = cnt[l]++; o.off[r + 1] = l; } });
+  for(let i = 0; i < n; i++) o.off[i + 1] += o.off[i];
+  P.forEach((p, j) => { for(let i = 0; i < p.n; i++){ const r = at[j][i]; o.mv.set(p.mv.subarray(p.off[i], p.off[i + 1]), o.off[r]); for(const k of K) o[k][r] = p[k][i]; } });
+  return o;
+}
+// Ask the workers that hold the rows (raw.at: each axis's worker); one that was started again
+// (Stop) gets its rows first.  With several, each reads its own axes and the answers are put
+// in the order one worker would give.
+export async function askRows(raw, op, a){
+  const W = [...new Set(raw.axes.map(x => raw.at[x]))];
+  const part = await Promise.all(W.map(async l => {
+    const axes = raw.axes.filter(x => raw.at[x] === l), ask = () => callEngine(op, { ...a, sid: raw.sid, axes }, null, null, l);
+    let r = await ask();
+    if(r == null){ await callEngine('load', { sid: raw.sid, scr: raw.scramble, axes, pack: raw.pack }, null, null, l); r = await ask(); }
+    return r; }));
+  if(op === 'read'){
+    const all = part.length === 1 ? part[0] || [] : [].concat(...part.map(p => p || []))
+      .sort((u, v) => { for(let k = 0; k < u.__o.length; k++) if(u.__o[k] !== v.__o[k]) return u.__o[k] - v.__o[k]; return 0; });
+    for(const q of all) delete q.__o;
+    return all;
+  }
+  if(part.length === 1 || part.some(p => !p)) return part[0];
+  const p = raw.pack, out = new Uint8Array(p.n), of = {}, n = W.map(() => 0); W.forEach((l, k) => raw.axes.forEach(x => { if(raw.at[x] === l) of[x] = k; }));
+  for(let i = 0; i < p.n; i++){ const k = of[p.ax[i]]; out[i] = part[k][n[k]++]; }
+  return out;
+}
+// DR-Xs finishing on several workers: what the job feFin does in one, with the rows handed out
+// one after another to the workers that are free (free: for each worker a promise that it is
+// done with its own jobs).  A row's finish does not depend on the cap it is looked for with,
+// only whether it is found, so every row up to a way in's best + 1 comes out the same.
+export async function feSplit(a, free, onP, onF){
+  const gs = Object.keys(a.lists), all = [];
+  for(const g of gs) for(const x of a.lists[g]) all.push({ g, x, own: -1 });
+  const none = a.fx && a.fx.mode === 'none', SLB = a.brk && (a.brk.h1 || a.brk.ax || a.brk.h2) ? 2 : 0;
+  let stop = false;
+  // hand out work: take(l, done) gives a promise of one piece of work for worker l, or null;
+  // done() ends this round.  Each round has its own done and hands out nothing once it is over:
+  // a worker that comes free only later must not end, or add to, the round after it
+  const share = async take => { let left = free.length, over = false;
+    try{ await new Promise((res, rej) => {
+      // (a worker still at its own jobs is not waited for once there is nothing left to do)
+      const done = () => { over = true; res(); };
+      free.forEach(async (p, l) => { try{ await p; while(!over && !stop){ const w = take(l, done); if(!w) break; await w; } if(!--left) res(); }catch(e){ stop = true; rej(e); } }); });
+    } finally{ over = true; } };
+  let at = 0, open = 0;
+  if(onP) onP('finishing DR-Xs \u2014 slice fixes');
+  if(all.length) await share((l, done) => { if(at >= all.length) return null;
+    const part = all.slice(at, at += 6); open++;
+    return callEngine('feOrd', { scr: a.scr, xs: a.xs, fx: a.fx, qt: a.qt, key: a.key, rows: part.map(({ g, x }) => ({ g, x })) }, null, null, l)
+      .then(r => { r.forEach((o, i) => Object.assign(part[i], o, { own: l })); open--; if(onF) onF(0.25 * Math.min(1, at / all.length)); if(at >= all.length && !open) done(); }); });
+  // a finish made with other settings stays when these still allow it; if not, it tells that
+  // the row needs at least as many moves
+  if(a.key) for(const { x, keep } of all){ if(x.__ffK === undefined || x.__ffK === a.key || !x.__ff || keep) continue;
+    const opt = x.__ffCap == null || x.__ff.total <= x.__ffCap; x.__ffCap = opt ? x.__ff.total - 1 : x.__ffCap; delete x.__ff; }
+  const rows = all.filter(r => r.ln.length); for(const r of rows) r.lb = none ? 0 : r.ord;
+  rows.sort((u, v) => u.ord - v.ord);
+  const best = { s: Infinity, c: Infinity };
+  for(const r of rows) if(r.x.__ff) for(const l of r.ln) best[l] = Math.min(best[l], r.x.__ff.total);
+  const known = x => x.__ff && (x.__ffCap == null || x.__ff.total <= x.__ffCap) ? Infinity : x.__ffCap != null ? x.__ffCap : -1;
+  // every row of L finished within cap(), the hopeful ones first
+  const pass = async (L, cap, f0, f1, say) => {
+    const todo = L.slice(); let run = 0, n = 0;
+    const next = (l, done) => { const end = () => { if(!todo.length && !run) done(); };
+      for(;;){
+        if(!todo.length){ end(); return null; }
+        const mine = todo.findIndex(r => r.own === l), r = todo.splice(mine < 0 ? 0 : mine, 1)[0], x = r.x, c = cap();
+        n++; if(known(x) >= c) continue;
+        if(r.lb - SLB > c){ if(x.__ff === undefined) x.__ff = null; x.__ffCap = Math.max(known(x), r.lb - SLB - 1); continue; }
+        run++; if(onP) onP(say(n, L.length)); if(onF) onF(f0 + (f1 - f0) * n / Math.max(1, L.length));
+        const { __ff, __ffCap, __ffK, ...y } = x;
+        return callEngine('feRow', { scr: a.scr, x: y, g: r.g, fx: a.fx, qt: a.qt, cap: c, brk: a.brk }, null, null, l)
+          .then(f => { run--; x.__ff = f; x.__ffCap = c; if(f) for(const k of r.ln) if(f.total < best[k]) best[k] = f.total; end(); });
+      } };
+    if(L.length) await share(next);
+  };
+  await pass(rows, () => Math.min(best.s, best.c) + 1, 0.25, 0.95, (n, N) => 'finishing DR-Xs \u2014 ' + n + ' / ' + N);
+  for(const k of ['s', 'c']) await pass(rows.filter(r => r.ln.includes(k) && known(r.x) < best[k] + 1), () => best[k] + 1, 0.95, 1, () => 'finishing DR-Xs \u2014 checking');
+  for(const r of rows) if(r.x.__ff === undefined) r.x.__ff = null;
+  if(a.key) for(const { x } of all) x.__ffK = a.key;
+  if(onF) onF(1);
+  return a.lists;
 }
 
 export const AX = ['UD','RL','FB'];
@@ -386,6 +593,8 @@ export const CSS = `
     font-family:"IBM Plex Sans","Helvetica Neue",Helvetica,Arial,sans-serif;
     --r:1rem;font-size:calc(.92*var(--r));line-height:1.55;-webkit-font-smoothing:antialiased}
   .wrap,.wrap *,.wrap *::before,.wrap *::after{box-sizing:border-box}
+  /* results of the settings before, while the new ones are being read (only when it takes a moment) */
+  .rding{opacity:.55;transition:opacity .15s .25s}
   /* no blue flash where a tap lands on a phone (the pressed state shows it instead) */
   .wrap,.wrap *{-webkit-tap-highlight-color:transparent}
   :where(.wrap) button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
