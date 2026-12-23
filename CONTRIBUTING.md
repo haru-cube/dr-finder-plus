@@ -23,6 +23,7 @@ Notes:
 
 - The search engine runs in a Web Worker made from the source text of some functions (`__drEngine` in `engine.js`, `__coLib` in `controls.jsx`, `__drJob` and `__drWorkerMain` in `worker.js`). Keep each of them self-contained: they cannot use names from outside themselves.
 - A name used in another file is exported from its own file and imported where it is used. A `let` that another file changes has a setter (`set__NAMES`, `set__HELP_CFG`, `set__LIM_PLUS` in `controls.jsx`).
+- When you add, rename or change a setting or a trigger table, run `npm test`, so files and browsers from before still read. The rules are at the top of `settings.js`: a new setting needs a line in `SPEC` (`PSPEC` for the overall settings) and its default, a renamed one a line in `RENAMED`, a value that now means something else a step in `STEPS`. A setting without a line there is not kept.
 - `app.js` in the repository is not used by the site once Pages is published by GitHub Actions; there is no need to commit it.
 
 ## 日本語
@@ -38,4 +39,5 @@ Notes:
 
 - 探索のエンジンは、いくつかの関数（`engine.js` の `__drEngine`、`controls.jsx` の `__coLib`、`worker.js` の `__drJob` と `__drWorkerMain`）のソースの文字列から Web Worker を作って動かしています。これらの関数の中から、外の名前を使わないでください。
 - ほかのファイルで使う名前は、そのファイルで export し、使う側で import します。ほかのファイルから値を変える `let` には、変える関数（`controls.jsx` の `set__NAMES`、`set__HELP_CFG`、`set__LIM_PLUS`）があります。
+- 設定やトリガーの表を足したり、名前や中身を変えたりしたら、`npm test` を実行して、前のファイルや保存済みの設定が読めることを確かめてください。決まりは `settings.js` の先頭にあります。新しい設定は `SPEC`（全体設定は `PSPEC`）に1行と既定値、名前を変えたら `RENAMED` に1行、値の意味を変えたら `STEPS` に手順を足します。そこにない設定は保存されません。
 - GitHub Actions で公開するようにした後は、リポジトリの `app.js` はサイトに使われません。コミットしなくて大丈夫です。

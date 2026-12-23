@@ -669,6 +669,7 @@ export function Opener({ label, count, onClick, sw }){
 }
 // General settings: how a recon is written, how the page looks, how much DR-Xs finishing
 // a search does.  Kept in the browser between visits.
+// (a setting added here needs its line in PSPEC, settings.js, too)
 export const PREF_VER = 8;
 export const PREF_DEF = { ver: PREF_VER, meth: { edh: true, ar: true, wa: true, ef: true, xsSe: true, xsCo: true, psEo: true, ps08: true, zcEo: true, zcSh: true }, scrLine:false, nameXs:'DR-Xs', namePs:'pseudo DR', nameAr:'AR', drmOrder:'ce', helpOn:true, helpLang:'en', limPlus:false, askRe:true, efDeep:false, mark:'//', count:'both', paren:true, htrLine:true, fixName:false, empty:'.', zeroF:false, efTrgName:true,
                    finLab:'finish', rzpLab:'rzp', shLab:'xs', drNoE:false, lower:false, cancelN:false, markSp:true,

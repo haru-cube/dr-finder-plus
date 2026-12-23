@@ -5,7 +5,8 @@
   "description": "DR search and step-by-step reconstructions for Rubik's Cube FMC",
   "license": "MIT",
   "scripts": {
-    "build": "esbuild src/entry.jsx --bundle --jsx=automatic --loader:.jsx=jsx --minify-whitespace --define:process.env.NODE_ENV=\\\"production\\\" --outfile=app.js"
+    "build": "esbuild src/entry.jsx --bundle --jsx=automatic --loader:.jsx=jsx --minify-whitespace --define:process.env.NODE_ENV=\\\"production\\\" --outfile=app.js",
+    "test": "esbuild test/settings.test.js --bundle --platform=node --log-level=error --outfile=node_modules/.cache/settings.test.cjs && node node_modules/.cache/settings.test.cjs"
   },
   "dependencies": {
     "react": "^18.3.1",

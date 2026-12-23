@@ -2,6 +2,7 @@
 import { useState, useMemo, useEffect, useRef, Fragment } from "react";
 import { AX, CAP, CSS, LABEL, STOPPED, __Wn, __scrQ, askRows, callEngine, drAt, drJoin, engineWarm, feSplit, laneOf, scrFill, scrMake, scrQSave, stopEngine } from "./worker.js";
 import { BRK_OPTS, METH_DEF, Branch, BrkOpts, CUBE_COL, Car, CellRange, Check, CountSwitch, CubeNet, DRM_DEF, DrmHd, EO_AX_ROWS, LazyFold, GearIcon, GroupRows, HELP_CFG, Help, LIM_PLUS, NAMES, NAME_OPTS, NissBox, NumIn, Opener, PREF_DEF, PREF_KEYS, PREF_PAGES, PREF_VER, PSec, RECON_SAMPLES, RZP_DEF, ReconPreview, Route, RzpStage, STAGE_C, Seg, Slider, SolCard, Stage, Switch, TRG_DEF_SET, TrgRows, coRead, copyText, drLabel, drmConv, drmKeyOf, drmMap, drmOwnN, drmT, drmTop, eoLabel, famLabel, fixDrm, fixTrg, fxNarrower, nMoves, nissSum, nmT, qtNarrower, reconSample, reconText, sepOf, stageOf, useRzp } from "./controls.jsx";
+import { addPresets, makeFile, openFile, readPref, readSearch, listsOf, SEARCH_VER } from "./settings.js";
 import { set__NAMES, set__HELP_CFG, set__LIM_PLUS } from "./controls.jsx";
 import { Chev, Dialog, copyLater, roveKey, say } from "./controls.jsx";
 // the version shown by the title (and in package.json): raised only for a large change, not for
@@ -186,10 +187,11 @@ export default function DRFinderPlus(){
            if(v.eoAx === true && !('axEO' in v))
              for(const [k] of EO_AX_ROWS) v[k] = v.eoAxA ? 'axis' : 'ax';
            delete v.eoAx; delete v.eoAxA;
-    return { ...PREF_DEF, ...v }; };
+    return v; };
+  const readP = v => readPref(fixPref({ ...v }), PREF_DEF, true);
   const [pref,setPrefRaw]=useState(() => {
     try{ const v = JSON.parse(localStorage.getItem('drfp-settings') || 'null');
-         if(v && typeof v === 'object') return fixPref(v); }catch(e){}
+         if(v && typeof v === 'object') return readP(v).snap; }catch(e){}
     return { ...PREF_DEF };
   });
   // the family names chosen in Settings, for nmT (set on every render, before the children)
@@ -437,6 +439,7 @@ export default function DRFinderPlus(){
     loadSnap(defSnap());           // and every other saved setting: the Standard preset
   };
   // ---- the search settings (the left panel), kept in the browser and in named presets ----
+  // (a setting added here needs its line in SPEC, settings.js, too)
   const SV = {
     eoMax:[eoMax,setEoMax], rzpMax:[rzpMax,setRzpMax], drMax:[drMax,v=>setDrMax(Math.min(12, v))], waEo:[waEo,setWaEo], waRzp:[waRzp,setWaRzp],
     nissEO:[nissEO,setNissEO], niss68:[niss68,setNiss68], rzpBefore:[rzpBefore,setRzpBefore], rzpDuring:[rzpDuring,setRzpDuring], trg:[trg,setTrg],
@@ -469,14 +472,26 @@ export default function DRFinderPlus(){
     for(const [k, [v]] of Object.entries(SV)) o[k] = v;
     for(const [k, h] of Object.entries(SH)) o['h_' + k] = h.snap();
     return o; };
+  // a custom rule kept before the thresholds (a list of keys): read as thresholds
+  const armOld = v => { if(!Array.isArray(v.armSet) || v.armThr || !v.armSet.length) return v;
+    const S = new Set(v.armSet); return { ...v, armThr: thrOf(k => S.has(k)) }; };
   const loadSnap = v => { if(!v || typeof v !== 'object') return;
-    // a custom rule kept before the thresholds (a list of keys): read as thresholds
-    if(Array.isArray(v.armSet) && !v.armThr && v.armSet.length){ const S = new Set(v.armSet); v = { ...v, armThr: thrOf(k => S.has(k)) }; }
+    v = armOld(v);
     for(const [k, [, set]] of Object.entries(SV)) if(k in v && v[k] !== undefined){
       if(k === 'trg'){ const t = fixTrg(v[k]); set(t || TRG_DEF()); }
       else if(k === 'xsTrg') set(fixTrg(v[k]));
       else set(v[k]); }
     for(const [k, h] of Object.entries(SH)) if(v['h_' + k]) h.load(v['h_' + k]); };
+  // Saved settings (this browser's, a preset's, a file's), read for this version (settings.js):
+  // lists: the names of the triggers they were saved with, ver: the version of the settings
+  const TAB = useMemo(() => !A ? null : { trg: { names: TRG, find: A.trgFind, def: TRG_DEF(), old: a => a.length === A.OLD_TRIGGERS.length ? A.migrateTrg(a) : null },
+    fe: { names: A.XS_FE_TRIGGERS, def: A.XS_FE_TRIGGERS.map(() => true) }, wa: { names: WAG.map(g => g.t), def: WAG.map(() => true) },
+    eft: { names: EFT.map(x => x.t), def: EFT_DEF() } }, [A]);
+  const readS = (v, lists, ver, plus = !!pref.limPlus) => !TAB || !v || typeof v !== 'object' ? { snap: v, changed: [], unknown: [], gone: [] }
+    : readSearch(armOld(v), { def: defSnap(), tab: TAB, cap: CAP, subs: A.SUBSETS, efRows: EF.map(r => r.t.length), plus }, lists || listsOf(TAB), ver || SEARCH_VER);
+  // what this browser keeps was saved with these names (none kept: before they were)
+  const [kept] = useState(() => { try{ return JSON.parse(localStorage.getItem('drfp-lists') || 'null') || {}; }catch(e){ return {}; } });
+  const readKept = v => readS(v, kept.lists || {}, kept.ver || 1);
   // ---- built-in presets: the defaults (Standard), and two made from them ----
   const RZP_SNAP = (max = RZP_DEF.max) => ({ on: RZP_DEF.on, step: RZP_DEF.step, max, s: RZP_DEF.s, niss: RZP_DEF.niss,
                             before: true, by: 'all', byLen: 3, byN: 50, trg: null, drm: DRM_DEF });
@@ -526,6 +541,8 @@ export default function DRFinderPlus(){
   const sameSnap = (a, b) => JSON.stringify(stabK(a)) === JSON.stringify(stabK(b));
   const snapJ = JSON.stringify(snapNow());
   const loadedRef = useRef(false);
+  const [presets,setPresets]=useState(() => { try{ const p = JSON.parse(localStorage.getItem('drfp-presets') || '{}') || {};
+    return Object.fromEntries(Object.entries(p).map(([n, v]) => [n, readKept(v).snap])); }catch(e){ return {}; } });
   useEffect(() => {                                     // once: the settings of the last visit
     try{ let v = JSON.parse(localStorage.getItem('drfp-search') || 'null');
       // 4a1,4e's default went from 12 to 11 (2026-12-15): a saved 12 is the old default
@@ -559,7 +576,10 @@ export default function DRFinderPlus(){
       // 12): a saved 12 from that time goes back to 11, once (a saved 13 is cut to 12 on loading)
       if(v && localStorage.getItem('drfp-dr12') && !localStorage.getItem('drfp-dr11') && v.drMax === 12) v = { ...v, drMax: 11 };
       localStorage.setItem('drfp-dr11', '1');
-      loadSnap(v); }catch(e){}
+      if(v) loadSnap(readKept(v).snap);
+      // from here on everything kept is in this version's form
+      if(TAB){ localStorage.setItem('drfp-presets', JSON.stringify(presets));
+        localStorage.setItem('drfp-lists', JSON.stringify({ ver: SEARCH_VER, lists: listsOf(TAB) })); } }catch(e){}
     loadedRef.current = true; }, []);
   // ---- undo / redo of the left-hand settings: each change is a step (changes within 0.7 s of
   // each other, a slider being dragged, are one step); loading, undo and redo, and what follows
@@ -592,64 +612,62 @@ export default function DRFinderPlus(){
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); });
   useEffect(() => { if(!loadedRef.current) return;
     try{ localStorage.setItem('drfp-search', snapJ); }catch(e){} }, [snapJ]);
-  const [presets,setPresets]=useState(() => { try{ return JSON.parse(localStorage.getItem('drfp-presets') || '{}') || {}; }catch(e){ return {}; } });
   const savePresets = p => { setPresets(p); try{ localStorage.setItem('drfp-presets', JSON.stringify(p)); }catch(e){} };
-  // ---- the settings in a file on the computer: the search settings, the saved presets and
-  // Settings (names, recon, display), each chosen to go in or not; loading takes what the file
-  // has of the chosen parts (presets of the same name are replaced, the others kept)
-  const FILE_APP = 'DR finder Plus settings';
-  const [fileInc,setFileInc]=useState({ search: true, presets: true, pref: true });
-  const [fileMsg,setFileMsg]=useState(null);     // [ok, text]
+  // ---- the settings in a file: the search settings (with the saved presets) from Presets, the
+  // overall ones from Settings.  Importing reads any of them for this version (settings.js) and
+  // says what it had to change.
+  const [incPre,setIncPre]=useState(true);
+  const [fileMsg,setFileMsg]=useState(null);     // [ok, text, details]
   const fileRef = useRef(null);
-  const fileSave = () => {
-    const o = { app: FILE_APP, ver: 1, appVer: APP_VER, saved: new Date().toISOString() };
-    if(fileInc.search) o.search = snapNow();
-    if(fileInc.presets) o.presets = presets;
-    if(fileInc.pref) o.settings = pref;
+  const fileOut = w => {
+    const o = makeFile(w === 'search' ? { search: snapNow(), ...(incPre && Object.keys(presets).length ? { presets } : {}) }
+                                      : { settings: Object.fromEntries(Object.keys(PREF_DEF).map(k => [k, pref[k]])) }, TAB, APP_VER, new Date().toISOString());
     const d = new Date(), pad = n => String(n).padStart(2, '0');
-    const name = 'dr-finder-plus-settings-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '.json';
-    const url = URL.createObjectURL(new Blob([JSON.stringify(o, null, 1)], { type: 'application/json' }));
+    const name = 'dr-finder-plus-' + w + '-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '.json';
+    const url = URL.createObjectURL(new Blob([JSON.stringify(o)], { type: 'application/json' }));
     const a = document.createElement('a'); a.href = url; a.download = name;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
-    setFileMsg([true, 'Saved ' + name + '.']);
+    setFileMsg([true, 'Exported ' + name]);
   };
-  const fileLoad = f => {
-    if(!f) return;
+  const fileTake = (w, text) => {
+    const o = openFile(text);
+    if(!o){ setFileMsg([false, 'Not a DR finder Plus settings file. Nothing was changed.']); return; }
+    // the part this dialog is about; a file with only the other one gives that
+    const hasS = !!(o.search || o.presets), S = hasS && (w === 'search' || !o.settings), P = !!o.settings && !S;
+    const got = [], more = [], ch = [], un = [], gone = [], add = r => { ch.push(...r.changed); un.push(...r.unknown); gone.push(...r.gone); return r.snap; };
+    const cut = (a, n = 6) => a.slice(0, n).join(', ') + (a.length > n ? ' and ' + (a.length - n) + ' more' : '');
+    if(P){ const n = add(readP(o.settings)); setPrefRaw(n); got.push('Settings');
+      try{ localStorage.setItem('drfp-settings', JSON.stringify(n)); }catch(e){} }
+    if(S && o.search){ const a = readS(o.search, o.lists, o.ver, true), b = readS(o.search, o.lists, o.ver, false);
+      if(!pref.limPlus && !sameSnap(a.snap, b.snap)){ setPref({ limPlus: true }); more.push('"+1 on every step limit" is now on: the file goes past the usual limits.'); }
+      loadSnap(add(a)); got.push('search settings'); }
+    if(S && o.presets){ const q = Object.fromEntries(Object.entries(o.presets).filter(([, v]) => v && typeof v === 'object').map(([n, v]) => [n, add(readS(v, o.lists, o.ver, true))]));
+      const { presets: all, added } = addPresets(presets, q, sameSnap);
+      savePresets(all); if(added || !o.search) got.push(added ? added + ' preset' + (added === 1 ? '' : 's') : 'no new presets'); }
+    const u = a => [...new Set(a)];
+    if(ch.length) more.push('Changed to fit this version: ' + cut(u(ch)) + '.');
+    if(gone.length) more.push('Triggers not in this version: ' + cut(u(gone)) + '.');
+    if(un.length) more.push(u(un).length + (u(un).length === 1 ? ' setting' : ' settings') + ' not in this version, left out.');
+    setFileMsg(got.length ? [true, 'Imported ' + got.join(' and ') + '.', more] : [false, 'The file is empty. Nothing was changed.']);
+  };
+  const fileIn = (w, f) => { if(!f) return;
     const rd = new FileReader();
-    rd.onload = () => {
-      let o = null; try{ o = JSON.parse(rd.result); }catch(e){}
-      if(!o || o.app !== FILE_APP){ setFileMsg([false, 'This is not a DR finder Plus settings file. Nothing was changed.']); return; }
-      const got = [];
-      if(fileInc.search && o.search && typeof o.search === 'object'){ loadSnap(o.search); got.push('search settings'); }
-      if(fileInc.presets && o.presets && typeof o.presets === 'object'){
-        const n = Object.keys(o.presets).length;
-        savePresets({ ...presets, ...o.presets }); got.push(n + ' preset' + (n === 1 ? '' : 's')); }
-      if(fileInc.pref && o.settings && typeof o.settings === 'object'){
-        const n = fixPref({ ...o.settings });
-        setPrefRaw(n); try{ localStorage.setItem('drfp-settings', JSON.stringify(n)); }catch(e){}
-        got.push('Settings'); }
-      setFileMsg(got.length ? [true, 'Loaded ' + got.join(', ') + '.']
-                            : [false, 'The file has none of the chosen parts. Nothing was changed.']);
-    };
+    rd.onload = () => { try{ fileTake(w, rd.result); }catch(e){ setFileMsg([false, 'The file could not be read.']); } };
     rd.onerror = () => setFileMsg([false, 'The file could not be read.']);
     rd.readAsText(f);
   };
-  const fileSec = () => (
-    <PSec title="File">
-      <div className="file-inc">
-        <Check on={fileInc.search} onChange={v=>setFileInc(o=>({ ...o, search: v }))}>Search settings</Check>
-        <Check on={fileInc.presets} onChange={v=>setFileInc(o=>({ ...o, presets: v }))}>Saved presets</Check>
-        <Check on={fileInc.pref} onChange={v=>setFileInc(o=>({ ...o, pref: v }))}>Settings</Check>
-      </div>
+  const fileSec = w => (
+    <PSec title="Export / Import">
       <div className="prow file-bt">
-        <button type="button" className="ghost" disabled={!fileInc.search && !fileInc.presets && !fileInc.pref} onClick={fileSave}>Save</button>
-        <button type="button" className="ghost" disabled={!fileInc.search && !fileInc.presets && !fileInc.pref}
-                onClick={()=>{ setFileMsg(null); fileRef.current && fileRef.current.click(); }}>Load</button>
-        <input ref={fileRef} type="file" accept=".json,application/json" hidden
-               onChange={e=>{ fileLoad(e.target.files && e.target.files[0]); e.target.value = ''; }}/>
+        <button type="button" className="ghost" onClick={()=>fileOut(w)}>Export</button>
+        <button type="button" className="ghost" onClick={()=>{ setFileMsg(null); fileRef.current && fileRef.current.click(); }}>Import</button>
+        <input ref={fileRef} type="file" accept=".json,application/json" hidden aria-label="Settings file"
+               onChange={e=>{ fileIn(w, e.target.files && e.target.files[0]); e.target.value = ''; }}/>
       </div>
-      {fileMsg && <p className={'file-msg' + (fileMsg[0] ? '' : ' bad')} role="status">{fileMsg[1]}</p>}
+      {w === 'search' && Object.keys(presets).length > 0 && <Check on={incPre} onChange={setIncPre}>Export saved presets too</Check>}
+      <div role="status">{fileMsg && <div className={'file-msg' + (fileMsg[0] ? '' : ' bad')}>{fileMsg[1]}
+        {(fileMsg[2] || []).map(t => <p key={t}>{t}</p>)}</div>}</div>
     </PSec>);
   const [openPre,setOpenPre]=useState(false), [preName,setPreName]=useState('');
   const cl = (v, m) => Math.max(0, Math.min(m, v));
@@ -1712,7 +1730,7 @@ export default function DRFinderPlus(){
       <a className="skip" href="#results" onClick={e => { e.preventDefault(); const m = document.getElementById('results'); if(m){ m.focus({ preventScroll: true }); m.scrollIntoView(); } }}>Skip to results</a>
       <header className="top">
         <h1>DR finder Plus <span className="ver">ver. {APP_VER}</span></h1>
-        <button type="button" className="top-set" onClick={()=>{ setPrefPage(null); setOpenPref(true); }} aria-label="Settings" title="Settings">
+        <button type="button" className="top-set" onClick={()=>{ setPrefPage(null); setFileMsg(null); setOpenPref(true); }} aria-label="Settings" title="Settings">
           <GearIcon/>
         </button>
       </header>
@@ -1999,7 +2017,7 @@ export default function DRFinderPlus(){
                     title="Redo: forward again (Ctrl+Shift+Z)" aria-label="Redo the settings change">
               <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M12.5 5l4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"/><path d="M16.2 9H8a4.5 4.5 0 0 0 0 9h3" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"/></svg></button>
           </span>
-          <button type="button" className="ghost" onClick={()=>setOpenPre(true)}>Presets</button>
+          <button type="button" className="ghost" onClick={()=>{ setFileMsg(null); setOpenPre(true); }}>Presets / Export</button>
           <button type="button" className="ghost" onClick={resetAll}>Reset defaults</button>
         </div>
         </div>
@@ -2091,7 +2109,7 @@ export default function DRFinderPlus(){
                 <button type="button" key={k} className="pref-go" onClick={()=>setPrefPage(k)}>
                   <span className="pg-n">{k}</span><span className="pg-c"><Chev/></span></button>))}
             </div>)}
-            {prefPage == null && fileSec()}
+            {prefPage == null && fileSec('settings')}
             {prefPage === 'Names' && (<>
             <PSec title="Families">
               <div className="prow col"><span>DR-Xs</span>
@@ -2592,12 +2610,12 @@ export default function DRFinderPlus(){
             {Object.keys(presets).sort().map(n => (
               <div className="prow" key={n}><span>{n}</span>
                 <span className="pre-bt">
-                  <button type="button" className="ghost" aria-label={'Load ' + n} onClick={()=>{ loadSnap(presets[n]); setOpenPre(false); }}>Load</button>
+                  <button type="button" className="ghost" aria-label={'Load ' + n} onClick={()=>{ loadSnap(readS(presets[n]).snap); setOpenPre(false); }}>Load</button>
                   <button type="button" className="ghost" aria-label={'Overwrite ' + n} onClick={()=>{ savePresets({ ...presets, [n]: snapNow() }); say('Overwritten'); }}>Overwrite</button>
                   <button type="button" className="ghost" aria-label={'Delete ' + n} onClick={e=>{ const p = { ...presets }, d = e.currentTarget.closest('[role=dialog]'); delete p[n]; savePresets(p); if(d) d.focus(); say('Deleted'); }}>Delete</button>
                 </span></div>))}
             </PSec>
-            {fileSec()}
+            {fileSec('search')}
       </Dialog>)}
 
       {openSeo && (

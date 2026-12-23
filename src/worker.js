@@ -962,10 +962,10 @@ export const CSS = `
   .fmt.on{border-color:transparent;background:var(--sel);color:var(--txt)}
   .pin.wide{width:12rem}
   .pre-bt{display:flex;gap:.4rem}
-  .file-inc{display:flex;flex-direction:column;margin:.35rem 0}
   .prow.file-bt{justify-content:flex-start;gap:.5rem}
   .pref-home + .psec{margin-top:1rem}
   .file-msg{margin:.4rem 0 0;font-size:calc(.84*var(--r));color:var(--mut)}
+  .file-msg p{margin:.25rem 0 0}
   .file-msg.bad{color:var(--bad,#e5736b)}
   .pre-bi{align-items:flex-start}
   .pre-nm{display:flex;flex-wrap:wrap;align-items:baseline;gap:.15rem .5rem;min-width:0;flex:1}

@@ -69,6 +69,8 @@ The (?) buttons next to some settings explain them in more detail.
 
 Undo and Redo (the two arrows below the settings, or Ctrl+Z / Ctrl+Shift+Z outside text boxes) step back and forward through the changes to the left-hand settings, up to 100 steps; changes less than 0.7 s apart (a slider being dragged) are one step. The steps are not kept when the page is closed.
 
+Export / Import: "Presets / Export" under the left-hand settings saves the search settings (and your saved presets) to a file and reads them back; the gear does the same for the overall settings. Files keep working when the tool changes: triggers are matched by name, a setting the file does not have takes its default, and anything that no longer fits is adjusted or left out, with a line saying what. A preset of the same name with other settings is added as "name (2)".
+
 ## Source and build
 
 The source is in `src/`:
@@ -76,6 +78,7 @@ The source is in `src/`:
 - `engine.js`: the search engine (`__drEngine`, one self-contained function; the Web Worker runs it from its text)
 - `worker.js`: the background search (Web Workers) and the calls into the engine
 - `controls.jsx`: settings, names, notes and the small controls the page is built from
+- `settings.js`: reading saved and imported settings of any version (tests in `test/`, run with `npm test`)
 - `App.jsx`: the page (one React component)
 - `entry.jsx`: starts the page
 
